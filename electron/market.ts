@@ -62,10 +62,16 @@ export function parseTencentQuotes(text: string, items: WatchItem[]): Quote[] {
     const parsedTime = /^\d{14}$/.test(rawTime) ? `${rawTime.slice(0, 4)}-${rawTime.slice(4, 6)}-${rawTime.slice(6, 8)}T${rawTime.slice(8, 10)}:${rawTime.slice(10, 12)}:${rawTime.slice(12, 14)}+08:00` : /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}$/.test(rawTime) ? `${rawTime.replaceAll('/', '-').replace(' ', 'T')}+08:00` : now
     const timestamp = Number.isFinite(Date.parse(parsedTime)) ? parsedTime : now
     const amount = numberOrNull(row[37])
-    const bidVolume = numberOrNull(row[10]); const askVolume = numberOrNull(row[20])
-    const bidAvailable = (bidVolume ?? 0) > 0 && (numberOrNull(row[9]) ?? 0) > 0
-    const askAvailable = (askVolume ?? 0) > 0 && (numberOrNull(row[19]) ?? 0) > 0
-    return { ...item, name: row[1] || item.name, price: numberOrNull(row[3]), previousClose: numberOrNull(row[4]), change: numberOrNull(row[31]), changePercent: numberOrNull(row[32]), mainNetInflow: null, mainNetRatio: null, superLargeNet: null, largeNet: null, amount: item.market !== 'HK' && amount != null ? amount * 10000 : null, volumeRatio: null, actualTurnoverRate: numberOrNull(row[38]), bid1Price: bidAvailable ? numberOrNull(row[9]) : null, bid1Volume: bidAvailable ? bidVolume : null, ask1Price: askAvailable ? numberOrNull(row[19]) : null, ask1Volume: askAvailable ? askVolume : null, updatedAt: timestamp, status: numberOrNull(row[3]) == null ? 'offline' as const : 'delayed' as const }
+    const bids: { price: number; volume: number }[] = []
+    const asks: { price: number; volume: number }[] = []
+    for (let i = 0; i < 5; i++) {
+      const bp = numberOrNull(row[9 + i * 2]); const bv = numberOrNull(row[10 + i * 2])
+      if (bp != null && bp > 0 && bv != null && bv > 0) bids.push({ price: bp, volume: bv })
+      const ap = numberOrNull(row[19 + i * 2]); const av = numberOrNull(row[20 + i * 2])
+      if (ap != null && ap > 0 && av != null && av > 0) asks.push({ price: ap, volume: av })
+    }
+    const bid1 = bids[0]; const ask1 = asks[0]
+    return { ...item, name: row[1] || item.name, price: numberOrNull(row[3]), previousClose: numberOrNull(row[4]), change: numberOrNull(row[31]), changePercent: numberOrNull(row[32]), mainNetInflow: null, mainNetRatio: null, superLargeNet: null, largeNet: null, amount: item.market !== 'HK' && amount != null ? amount * 10000 : null, volumeRatio: null, actualTurnoverRate: numberOrNull(row[38]), bid1Price: bid1?.price ?? null, bid1Volume: bid1?.volume ?? null, ask1Price: ask1?.price ?? null, ask1Volume: ask1?.volume ?? null, bids: bids.length ? bids : undefined, asks: asks.length ? asks : undefined, updatedAt: timestamp, status: numberOrNull(row[3]) == null ? 'offline' as const : 'delayed' as const }
   })
 }
 

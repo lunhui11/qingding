@@ -14,10 +14,11 @@ export const defaults: AppState = {
   todos: '今日待办\n\n□ 整理项目进度\n□ 跟进本周数据\n□ 准备会议材料',
   todoItems: [],
   todoLogs: [],
-  settings: { refreshMs: 1000, idleRefreshMs: 15000, opacity: 0.96, theme: 'dark', colorMode: 'cn', tickerShortcut: 'F8', notesShortcut: 'F7', hideShortcut: 'F9', notifications: true, launchAtLogin: false, locked: false, paused: false, commissionRate: 2.5, minimumCommission: 5, stampDutyRate: 0.05, compactMode: false, positionsFirst: true, watchSortMode: 'manual', largeOrderThreshold: 200000 }
+  settings: { refreshMs: 1000, idleRefreshMs: 15000, opacity: 0.96, theme: 'dark', colorMode: 'cn', tickerShortcut: 'F8', notesShortcut: 'F7', hideShortcut: 'F9', notifications: true, launchAtLogin: false, locked: false, paused: false, commissionRate: 2.5, minimumCommission: 5, stampDutyRate: 0.05, compactMode: false, positionsFirst: true, watchSortMode: 'manual', largeOrderThreshold: 200000, autoHideEdge: false }
 }
 
 let cached: AppState | undefined
+let diskValid = false
 const statePath = () => join(app.getPath('userData'), 'market-float-settings.json')
 
 export function normalizeState(input: unknown): AppState {
@@ -66,7 +67,13 @@ export function normalizeState(input: unknown): AppState {
 const loadFromDisk = (): AppState => {
   if (cached) return cached
   let saved: unknown = {}
-  try { if (existsSync(statePath())) saved = JSON.parse(readFileSync(statePath(), 'utf8')) } catch {
+  try {
+    if (existsSync(statePath())) {
+      saved = JSON.parse(readFileSync(statePath(), 'utf8'))
+      diskValid = true
+    }
+  } catch {
+    diskValid = false
     try { copyFileSync(statePath(), `${statePath()}.corrupt`); saved = JSON.parse(readFileSync(`${statePath()}.bak`, 'utf8')) } catch { saved = {} }
   }
   cached = normalizeState(saved)
@@ -76,12 +83,11 @@ const loadFromDisk = (): AppState => {
 const writeToDisk = (state: AppState) => {
   const file = statePath(); mkdirSync(dirname(file), { recursive: true })
   writeFileSync(`${file}.tmp`, JSON.stringify(state, null, 2), 'utf8')
-  if (existsSync(file)) {
-    // Do not replace a recoverable backup with the corrupt file we just recovered from.
-    let valid = false; try { JSON.parse(readFileSync(file, 'utf8')); valid = true } catch {}
-    if (valid) copyFileSync(file, `${file}.bak`)
+  if (diskValid && existsSync(file)) {
+    copyFileSync(file, `${file}.bak`)
   }
   renameSync(`${file}.tmp`, file)
+  diskValid = true
 }
 
 export function getState(): AppState {

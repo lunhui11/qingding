@@ -97,3 +97,15 @@ describe('quant activity estimate', () => {
     expect(mergeTradeSamples([a], [{ ...a, time: '10:11:00' }])).toHaveLength(1)
   })
 })
+
+describe('five-level order book parsing', () => {
+  it('extracts multi-level bids and asks from Tencent rows', () => {
+    const row = Array(39).fill('')
+    row[1] = '贵州茅台'; row[3] = '1501.00'; row[4] = '1490.00'
+    row[9] = '1500.90'; row[10] = '18'; row[11] = '1500.80'; row[12] = '12'
+    row[19] = '1501.10'; row[20] = '23'; row[21] = '1501.20'; row[22] = '15'
+    const quote = parseTencentQuotes(`v_sh600519="${row.join('~')}";`, [{ market: 'SH', code: '600519', name: '测试' }])[0]
+    expect(quote.bids).toEqual([{ price: 1500.9, volume: 18 }, { price: 1500.8, volume: 12 }])
+    expect(quote.asks).toEqual([{ price: 1501.1, volume: 23 }, { price: 1501.2, volume: 15 }])
+  })
+})

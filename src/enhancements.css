@@ -1,0 +1,318 @@
+/* Unified theme tokens for dark & light modes */
+.app-shell {
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-elevated: #171f26;
+  --border: rgba(255, 255, 255, 0.08);
+  --muted: #8492a0;
+  --text: #e9eef2;
+  --accent: var(--teal);
+  --rise-bg: rgba(255, 102, 115, 0.16);
+  --fall-bg: rgba(52, 201, 148, 0.16);
+  --neutral-bg: rgba(135, 147, 157, 0.14);
+}
+
+.app-shell[data-theme="light"] {
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --border: #dfe6ea;
+  --muted: #6f7e87;
+  --text: #222e36;
+  --accent: var(--teal);
+  --rise-bg: rgba(216, 59, 78, 0.12);
+  --fall-bg: rgba(22, 136, 92, 0.12);
+  --neutral-bg: rgba(101, 116, 124, 0.1);
+}
+
+.app-shell[data-colors="global"] {
+  --rise: #34c994;
+  --fall: #ff6673;
+  --rise-bg: rgba(52, 201, 148, 0.16);
+  --fall-bg: rgba(255, 102, 115, 0.16);
+}
+
+.app-shell[data-theme="light"][data-colors="global"] {
+  --rise: #16885c;
+  --fall: #d83b4e;
+  --rise-bg: rgba(22, 136, 92, 0.12);
+  --fall-bg: rgba(216, 59, 78, 0.12);
+}
+
+/* Compact single-row toolbar */
+.toolbar.compact-toolbar {
+  padding: 8px 12px 6px;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-label {
+  display: flex;
+  align-items: center;
+}
+
+.toolbar.compact-toolbar .tool-actions {
+  gap: 5px;
+}
+
+.toolbar.compact-toolbar .tool-actions button {
+  height: 28px;
+  width: 28px;
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.toolbar.compact-toolbar .tool-actions .add {
+  width: auto;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Portfolio summary card */
+.portfolio-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 11px 7px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell[data-theme="light"] .portfolio-summary {
+  box-shadow: 0 2px 8px rgba(31, 45, 54, 0.05);
+}
+
+.portfolio-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.portfolio-row > .portfolio-metric + .portfolio-metric {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.portfolio-summary.multi .portfolio-row + .portfolio-row {
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.portfolio-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portfolio-metric span {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portfolio-metric b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portfolio-metric em {
+  margin-left: 4px;
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+/* Stock card polish: left status bar + pill change badge */
+.stock-card {
+  border-left: 2.5px solid transparent;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.stock-card.is-rise {
+  border-left-color: var(--rise);
+}
+
+.stock-card.is-fall {
+  border-left-color: var(--fall);
+}
+
+.stock-card.is-neutral {
+  border-left-color: var(--border);
+}
+
+.stock-card .quote {
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.stock-card .quote .change-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  background: var(--neutral-bg);
+}
+
+.stock-card .quote .change-pill.rise {
+  background: var(--rise-bg);
+}
+
+.stock-card .quote .change-pill.fall {
+  background: var(--fall-bg);
+}
+
+.detail-group-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.detail-group-picker select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+/* Drag handle & reorder visual cue */
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.stock-card:hover .drag-handle {
+  opacity: 0.95;
+}
+
+.stock-card.drag-over {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+/* Five-level order book */
+.five-level-book {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.five-level-book summary {
+  cursor: pointer;
+  color: var(--muted);
+  user-select: none;
+}
+
+.book-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.book-side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.book-side .ask-row,
+.book-side .bid-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+}
+
+/* Sparkline hover inspector */
+.spark-wrap {
+  position: relative;
+}
+
+.spark-inspector {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-inspector b {
+  color: var(--text);
+}
+
+.spark-crosshair {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+/* Modal backdrop frosted glass & header actions */
+.overlay {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.panel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Config export/import buttons */
+.config-transfer {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+.config-transfer button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.config-transfer button:hover {
+  border-color: var(--accent);
+}
