@@ -42,6 +42,8 @@ async function run() {
   assert.equal((await js('window.marketFloat.loadState()')).watchGroups.length, 1)
   check('group creation rejects duplicates')
   await click('[title="关闭分组管理"]')
+  await click('[data-stock-id="SH.600519"] .stock-main')
+  await wait("!!document.querySelector('[data-stock-id=\"SH.600519\"] .stock-group-picker select')")
   await js(`(() => { const e=document.querySelector('[data-stock-id="SH.600519"] .stock-group-picker select'); e.value=${JSON.stringify(groupId)};e.dispatchEvent(new Event('change',{bubbles:true})); })()`)
   await wait(`window.marketFloat.loadState().then(s => s.watchlist.find(v => v.code === '600519').groupId === ${JSON.stringify(groupId)})`)
   await click(`[data-group-filter="${groupId}"]`)
