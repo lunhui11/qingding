@@ -57,6 +57,17 @@ export default function App() {
   const [decoy, setDecoy] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [boardCode, setBoardCode] = useState<string>()
+  const board = state.boards.find(item => item.code === boardCode)
+  const boardTrigger = useRef<HTMLButtonElement | null>(null)
+  const openBoard = useCallback((code: string, trigger: HTMLButtonElement) => {
+    boardTrigger.current = trigger
+    setBoardCode(code)
+  }, [])
+  const closeBoard = useCallback(() => {
+    setBoardCode(undefined)
+    requestAnimationFrame(() => boardTrigger.current?.focus({ preventScroll: true }))
+  }, [])
   const [addBoards, setAddBoards] = useState(false)
   const [pinned, setPinned] = useState(true)
   const [visible, setVisible] = useState(!document.hidden)
@@ -368,6 +379,7 @@ export default function App() {
     void save(current => ({ watchlist: addWatch(current.watchlist, item,
       current.watchGroups.some(group => group.id === activeGroup) ? activeGroup : undefined) }))
     if (position) {
+      setBoardCode(undefined)
       setActiveGroup('all')
       setExpanded(secid(item))
       setFocused(secid(item))
@@ -473,6 +485,10 @@ export default function App() {
       if (event.isComposing || target?.closest('input,textarea,select,[contenteditable="true"]')) return
       if (event.ctrlKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setAddOpen(true); return }
       if (event.key === 'F5') { event.preventDefault(); setReconnected(n => n + 1); return }
+      if (board) {
+        if (event.key === 'Escape') { event.preventDefault(); closeBoard() }
+        return
+      }
       if (target?.closest('button') && !target.closest('.stock-main')) return
       if (event.key === 'Enter' && target?.closest('.stock-main')) return
       if (event.key === 'Escape') { setExpanded(undefined); setFocused(undefined); return }
@@ -498,7 +514,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [decoy, settingsOpen, groupsOpen, addOpen, hotOpen, sectorOpen, alertFor, visibleItems, focused, expanded])
+  }, [board, closeBoard, decoy, settingsOpen, groupsOpen, addOpen, hotOpen, sectorOpen, alertFor, visibleItems, focused, expanded])
 
   const endDrag = useCallback(() => { setDraggedId(undefined); setDragOverId(undefined) }, [])
   const backupData = Object.values(quotes).some(v => v.status !== 'live')
@@ -565,6 +581,7 @@ export default function App() {
         onHide={() => window.marketFloat.hideWindow()}
       />
       {(saveError || shortcutError) && <p className="error app-error">{saveError ?? shortcutError}</p>}
+      <div className="watch-page" hidden={!!board}>
       <div className="toolbar compact-toolbar">
         <div className="toolbar-label"><span className="eyebrow">WATCHLIST</span></div>
         <div className="tool-actions">
@@ -577,7 +594,9 @@ export default function App() {
         </div>
       </div>
       <Indices quotes={quotes}/>
-      <Boards revision={reconnected} state={state} visible={visible} onRemove={removeBoard} onAdd={addMember} onSearch={openBoards}/>
+      </div>
+      <Boards detail={board} onOpen={openBoard} onBack={closeBoard} revision={reconnected} state={state} visible={visible} onRemove={removeBoard} onAdd={addMember} onSearch={openBoards}/>
+      <div className="watch-page" hidden={!!board}>
       <div className="list-controls">
         <GroupBar groups={state.watchGroups} items={state.watchlist} active={activeGroup} onSelect={setActiveGroup} onManage={() => setGroupsOpen(true)} />
         {portfolioSummary && <PortfolioSummaryBar summary={portfolioSummary} settings={state.settings} />}
@@ -643,6 +662,7 @@ export default function App() {
         </span>
         <span>主力 = 大单 + 超大单净额</span>
       </footer>
+      </div>
       {settingsPanel}
       {groupsOpen && (
         <GroupManager

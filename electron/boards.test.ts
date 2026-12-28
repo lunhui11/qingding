@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { getJson } from './market'
 import { boardDirectory, boardMembers, boardQuotes, page, parseBoards, parseDirectory, parseMembers } from './boards'
-vi.mock('./market', () => ({ getJson: vi.fn() }))
+vi.mock('electron', () => ({ net: {}, session: {} }))
+vi.mock('./market', async importOriginal => ({ ...await importOriginal<typeof import('./market')>(), getJson: vi.fn() }))
 
 const fixture = (name: string) => JSON.parse(readFileSync(`electron/fixtures/${name}.json`, 'utf8'))
 const members = page(fixture('members'))
@@ -45,7 +46,7 @@ describe('Eastmoney board snapshots', () => {
   it('retrieves and globally sorts more than one page, including missing quotes', async () => {
     const extra = Array.from({ length: 100 }, (_, i) => ({ ...members.rows[0], f12: String(100000+i), f3: '-' }))
     vi.mocked(getJson).mockImplementation(async url => ({ rc: 0, data: { total: 138, diff: url.includes('pn=2') ? members.rows : extra } }))
-    const all = await boardMembers('BK0477')
+    const { items: all } = await boardMembers('BK0477')
     expect(all.length).toBe(138)
     expect(all[0].code).toBe('600084')
     expect(all[137].changePercent).toBeNull()
@@ -63,5 +64,34 @@ it('reports partial directories and rejects incomplete member lists when later p
   const directory = await fresh.boardDirectory()
   expect(directory.incomplete).toBe(true)
   expect(directory.items.length).toBe(100)
-  await expect(fresh.boardMembers('BK0477')).rejects.toThrow('分页不完整')
+  await expect(fresh.boardMembers('BK0477')).rejects.toThrow('网络连接失败')
+})
+
+it('uses code order, tolerates changing totals and reports duplicate boundary rows', async () => {
+  const first = Array.from({ length: 100 }, (_, i) => ({ ...members.rows[0], f12: String(601000 + i) }))
+  const mock = vi.mocked(getJson).mockReset()
+  mock.mockResolvedValueOnce({ rc: 0, data: { total: 102, diff: first } })
+    .mockResolvedValueOnce({ rc: 0, data: { total: 103, diff: [first[99], ...members.rows.slice(0, 2)] } })
+  const result = await boardMembers('BK0710')
+  expect(mock.mock.calls.every(([url]) => url.includes('fid=f12&'))).toBe(true)
+  expect(result.total).toBe(103)
+  expect(result.items).toHaveLength(102)
+  expect(() => parseMembers(first, 106)).toThrow('数据不完整')
+})
+
+it('retries only the failed page and labels delayed quotes', async () => {
+  const first = Array.from({ length: 100 }, (_, i) => ({ ...members.rows[0], f12: String(100000 + i) }))
+  const mock = vi.mocked(getJson).mockReset()
+  mock.mockResolvedValueOnce({ rc: 0, data: { total: 101, diff: first } })
+    .mockRejectedValueOnce(Error('timeout')).mockResolvedValueOnce(null).mockRejectedValueOnce(Error('HTTP 502'))
+    .mockResolvedValueOnce({ rc: 0, data: { total: 101, diff: [members.rows[0]] } })
+  const result = await boardMembers('BK0710')
+  expect(result.delayed).toBe(true)
+  expect(result.items).toHaveLength(101)
+  expect(mock.mock.calls.map(([url]) => new URL(url).searchParams.get('pn'))).toEqual(['1','2','2','2','2'])
+})
+
+it('distinguishes Beijing shares on the shared market route from Shenzhen and Shanghai', () => {
+  const rows = [[0,'920185'], [0,'000001'], [1,'900901']].map(([f13,f12]) => ({ f13, f12, f14: '测试' }))
+  expect(parseMembers(rows, 3).map(item => item.market)).toEqual(['BJ', 'SZ', 'SH'])
 })

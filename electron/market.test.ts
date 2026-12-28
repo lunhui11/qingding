@@ -5,6 +5,7 @@ import type { Quote } from './types'
 
 describe('market identifiers', () => {
   it('maps API secids', () => {
+    expect(toSecid(parseDirectCode('920185')[0])).toBe('0.920185')
     expect(toSecid({ market: 'SH', code: '600519' })).toBe('1.600519')
     expect(toSecid({ market: 'SZ', code: '000001' })).toBe('0.000001')
     expect(toSecid({ market: 'HK', code: '700' })).toBe('116.00700')

@@ -51,7 +51,7 @@ export function normalizeState(input: unknown): AppState {
   }) : []
   const seen = new Set<string>()
   const watchlist = Array.isArray(saved.watchlist) ? saved.watchlist.filter(item => {
-    if (!item || !['SH', 'SZ', 'HK'].includes(item.market) || typeof item.code !== 'string' || !/^\d{1,6}$/.test(item.code) || typeof item.name !== 'string') return false
+    if (!item || !['SH', 'SZ', 'BJ', 'HK'].includes(item.market) || typeof item.code !== 'string' || !/^\d{1,6}$/.test(item.code) || typeof item.name !== 'string') return false
     if (item.market === 'HK' && item.code.length > 5) return false
     const id = `${item.market}.${item.code.padStart(item.market === 'HK' ? 5 : 6, '0')}`; if (seen.has(id)) return false; seen.add(id); return true
   }).map(item => { const next = { ...item, groupId: typeof item.groupId === 'string' && groupIds.has(item.groupId) ? item.groupId : undefined, code: item.code.padStart(item.market === 'HK' ? 5 : 6, '0'), hidden: item.hidden === true }; for (const key of ['costPrice', 'holdingLots', 'lotSize'] as const) if (next[key] != null && (!Number.isFinite(next[key]) || next[key]! < 0)) delete next[key]; return next }) : defaults.watchlist

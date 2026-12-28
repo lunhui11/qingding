@@ -1,4 +1,4 @@
-export type Market = 'SH' | 'SZ' | 'HK'
+export type Market = 'SH' | 'SZ' | 'BJ' | 'HK'
 export interface WatchItem { market: Market; code: string; name: string; hidden?: boolean; groupId?: string; costPrice?: number; holdingLots?: number; lotSize?: number }
 export interface TrendPoint { time: string; value: number }
 export interface IntradayPoint { time: string; open: number; close: number; high: number; low: number; volume: number; amount: number; average: number }

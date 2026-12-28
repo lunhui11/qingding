@@ -1,6 +1,6 @@
 import type { Board, BoardQuote, Member, Directory } from "../electron/types"
 export type { Board, BoardQuote, Member, Directory }
-export type Market = 'SH' | 'SZ' | 'HK'
+export type Market = 'SH' | 'SZ' | 'BJ' | 'HK'
 export interface WatchItem { market: Market; code: string; name: string; hidden?: boolean; groupId?: string; costPrice?: number; holdingLots?: number; lotSize?: number }
 export interface TrendPoint { time: string; value: number }
 export interface IntradayPoint { time: string; open: number; close: number; high: number; low: number; volume: number; amount: number; average: number }
@@ -39,7 +39,7 @@ export interface AppState { boards: Board[]; watchGroups: WatchGroup[]; watchlis
 export interface SearchResult { market: Market; code: string; name: string }
 
 export interface MarketFloatAPI {
-  boardDirectory(): Promise<Directory>; boardQuotes(codes: string[]): Promise<BoardQuote[]>; boardMembers(code: string): Promise<Member[]>; setPinned(value: boolean): Promise<void>
+  boardDirectory(): Promise<Directory>; boardQuotes(codes: string[]): Promise<BoardQuote[]>; boardMembers(code: string): Promise<{ items: Member[]; total: number; delayed: boolean }>; setPinned(value: boolean): Promise<void>
   loadState(): Promise<AppState>; saveState(patch: Partial<AppState>): Promise<AppState>;
   fetchQuotes(items: WatchItem[]): Promise<Quote[]>; fetchDetail(item: WatchItem, scope?: 'full' | 'live' | 'history', largeOrderThreshold?: number): Promise<DetailData>;
   fetchHotRank(): Promise<HotRankItem[]>; fetchSectorRank(): Promise<SectorRankItem[]>; fetchSectorStocks(sector: SectorRankItem): Promise<SectorStockItem[]>;

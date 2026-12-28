@@ -1,6 +1,6 @@
 {
   "name": "market-float",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "private": true,
   "description": "A discreet A-share and Hong Kong stock ticker for Windows",
   "main": "dist-electron/main.js",

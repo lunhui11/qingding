@@ -42,7 +42,7 @@ export const isTradingTime = (date = new Date(), markets?: readonly Market[]) =>
   const dateKey = `${value('year')}-${value('month')}-${value('day')}`
   const minutes = Number(value('hour')) * 60 + Number(value('minute'))
   const hasHK = !markets?.length || markets.includes('HK')
-  const hasCN = !markets?.length || markets.includes('SH') || markets.includes('SZ')
+  const hasCN = !markets?.length || markets.includes('SH') || markets.includes('SZ') || markets.includes('BJ')
   const cnOpen = hasCN && !CN_HOLIDAYS_2026.has(dateKey) && ((minutes >= 570 && minutes < 690) || (minutes >= 780 && minutes < 900))
   const hkOpen = hasHK && ((minutes >= 570 && minutes < 720) || (minutes >= 780 && minutes < 960))
   return cnOpen || hkOpen
@@ -54,7 +54,7 @@ export const alertTriggered = (alert: PriceAlert, quote: Quote) => {
   return alert.metric.endsWith('Above') ? value >= alert.threshold : value <= alert.threshold
 }
 
-export const displayMarket = (market: Market) => market === 'HK' ? '港' : market === 'SH' ? '沪' : '深'
+export const displayMarket = (market: Market) => market === 'HK' ? '港' : market === 'SH' ? '沪' : market === 'BJ' ? '北' : '深'
 
 export interface TradingFees { commissionRate: number; minimumCommission: number; stampDutyRate: number }
 export interface PositionProfit { pointChange: number; percent: number; amount: number; grossAmount: number; fees: number; shares: number }

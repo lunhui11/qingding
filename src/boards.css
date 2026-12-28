@@ -57,3 +57,13 @@
   .stock-card:not(.expanded) .stock-main { padding-block: 5px; min-height: 54px }
 }
 .app-shell[data-theme=light] { --panel: #fff; --line: #d7e0e4 }
+.watch-page:not([hidden]) { display: contents }
+.boards.board-detail { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 5px }
+.board-detail header { padding: 6px; font-size: 14px }
+.board-detail header button { font-size: 12px; color: var(--accent) }
+.board-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px; padding: 8px }
+.board-detail p, .board-detail .retry { margin: 10px auto }
+.board-detail .retry { font-size: 12px }
+.board-members { overflow-y: auto; scrollbar-width: thin; font-size: 12px }
+.board-members > small { position: sticky; top: -3px; z-index: 1; display: block; padding: 5px 0; background: var(--surface-elevated) }
+.board-detail .member { grid-template-columns: minmax(0,1fr) auto auto auto; contain-intrinsic-size: auto 52px }

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, X } from 'lucide-react'
-import type { AppState, Board, BoardQuote, Directory, Member, Quote, WatchItem } from '../types'
-import { directionClass, fmtMoney, fmtPrice, isTradingTime, secid } from '../utils'
+import type { AppState, Board, BoardQuote, Directory, Quote, WatchItem } from '../types'
+import { directionClass, displayMarket, fmtMoney, fmtPrice, isTradingTime, secid } from '../utils'
 import { searchBoards } from '../boards'
 
 export const indices: WatchItem[] = [
@@ -49,16 +49,21 @@ export function BoardResults({ query, boards, add }: { query: string; boards: Bo
 }
 
 function usePoll<T>(key: string, load: (key: string) => Promise<T>, interval: number, revision: number) {
-  const [result, setResult] = useState<{ key: string; data?: T }>()
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let timer: number
     let stopped = false
     const refresh = async () => {
       if (!key) { setResult(undefined); return }
-      const data = await load(key).catch(() => undefined)
+      try {
+        const data = await load(key)
+        if (!stopped) setResult({ key, data })
+      } catch (error) {
+        const reason = String(error).match(/网络超时|接口限流|数据不完整|接口响应异常|网络连接失败/)?.[0]
+        if (!stopped) setResult({ key, error: reason ?? '请求异常' })
+      }
       if (stopped) return
-      setResult({ key, data })
       timer = window.setTimeout(refresh, isTradingTime(new Date(), ['SH']) ? interval : 180000)
     }
     void refresh()
@@ -81,6 +86,9 @@ async function summaries(key: string) {
 }
 
 interface Props {
+  detail?: Board
+  onOpen(code: string, trigger: HTMLButtonElement): void
+  onBack(): void
   state: AppState
   visible: boolean
   revision: number
@@ -89,17 +97,17 @@ interface Props {
   onSearch(): void
 }
 
-function Members({ code, state, onAdd, interval, revision }: Pick<Props, 'state' | 'onAdd' | 'revision'> & { code: string; interval: number }) {
-  const { result, retry } = usePoll<Member[]>(code, window.marketFloat.boardMembers, interval, revision)
+function Members({ code, state, onAdd, revision }: Pick<Props, 'state' | 'onAdd' | 'revision'> & { code: string }) {
+  const { result, retry } = usePoll(code, window.marketFloat.boardMembers, 20000, revision)
   const watched = useMemo(() => new Set(state.watchlist.filter(v => !v.hidden).map(secid)), [state.watchlist])
   if (!result) return <p>加载成分股…</p>
-  if (!result.data?.length) return <button className="retry" onClick={retry}>成分股获取失败 · 重试</button>
+  if (!result.data?.items.length) return <button className="retry" onClick={retry}>成分股获取失败 · {result.error ?? '数据不完整'} · 重试</button>
   return <div className="board-members">
-    <small>{result.data.length} 只 · 现价 / 涨跌幅 ↓ / 主力净流入</small>
-    {result.data.map(item => {
+    <small>{result.data.delayed && '延迟源 · '}已加载 {result.data.items.length}{result.data.items.length > result.data.total ? ' 只（接口总数 ' + result.data.total + '）' : '/' + result.data.total} · 现价 / 涨跌幅 ↓ / 主力净流入</small>
+    {result.data.items.map(item => {
       const added = watched.has(secid(item))
       return <div className="member" key={secid(item)}>
-        <span title={item.code}><b>{item.name}</b><small>{stamp(item.timestamp)}</small></span>
+        <span title={item.name}><b>{item.name}</b><small>{displayMarket(item.market)} {item.code}</small><small>{stamp(item.timestamp)}</small></span>
         <span>{fmtPrice(item.price)} <b className={directionClass(item.changePercent, state.settings)}>{percent(item.changePercent)}</b>
           <small className={directionClass(item.mainNetInflow, state.settings)}>{fmtMoney(item.mainNetInflow)}</small>
         </span>
@@ -110,45 +118,56 @@ function Members({ code, state, onAdd, interval, revision }: Pick<Props, 'state'
   </div>
 }
 
-export default memo(function Boards({ state, visible, revision, onAdd, onRemove, onSearch }: Props) {
+export default memo(function Boards({ detail, onOpen, onBack, state, visible, revision, onAdd, onRemove, onSearch }: Props) {
   const { boards, settings } = state
-  const [open, setOpen] = useState<string>()
   const [folded, setFolded] = useState(false)
   const interval = Math.max(20000, settings.refreshMs * 2)
   const active = !folded && visible && !settings.paused
   const key = active ? boards.map(v => v.code).join(',') : ''
   const { result, retry } = usePoll(key, summaries, interval, revision)
-  useEffect(() => {
-    if (!boards.some(v => v.code === open)) setOpen(undefined)
-  }, [open, boards])
-  return <section className="boards">
-    <header>
-      <button aria-expanded={!folded} onClick={() => boards.length ? setFolded(!folded) : onSearch()}>
-        {folded ? <ChevronRight size={13}/> : <ChevronDown size={13}/>} 自选板块 · {boards.length}
-      </button>
-      <button onClick={() => { setFolded(false); onSearch() }}>＋ 板块</button>
-    </header>
-    {!folded && !!boards.length && <div className="board-scroll">
-      {boards.map(({ code, name }) => {
-        const q = result?.data?.get(code)
-        const expanded = open === code
-        return <div className="board" key={code}>
-          <div className="board-row">
-            <button className="board-toggle" aria-expanded={expanded} onClick={() => setOpen(expanded ? undefined : code)}>
-              <span><b>{expanded ? '▾' : '▸'} {q?.name || name}</b>
-                {q && <><strong className={directionClass(q.changePercent, settings)}>{percent(q.changePercent)}</strong>
-                  <span>主力 <b className={directionClass(q.mainNetInflow, settings)}>{fmtMoney(q.mainNetInflow)}</b></span></>}
-              </span>
-              {q ? <small><span>领涨 {q.leader ?? '—'}</span><span>涨 {q.rising ?? '—'} / 跌 {q.falling ?? '—'}</span>{stamp(q.timestamp)}</small>
-                : <small>{settings.paused ? '已暂停' : result ? '行情获取失败' : '加载中…'}</small>}
-            </button>
-            {result && (!q || [q.leader, q.rising, q.falling, q.mainNetInflow].includes(null)) &&
-              <button className="retry" title="数据缺失，重试" onClick={retry}><RefreshCw size={12}/>重试</button>}
-            <button title={'移除' + name} onClick={() => onRemove(code)}><X size={14}/></button>
+  const quote = detail && result?.data?.get(detail.code)
+  return <>
+    {detail && <main className="boards board-detail" aria-label="板块详情">
+      <header>
+        <button autoFocus onClick={onBack} title="返回自选 (Esc)">‹ 返回</button>
+        <b>{quote?.name || detail.name}</b>
+        <strong className={directionClass(quote?.changePercent ?? null, settings)}>{percent(quote?.changePercent)}</strong>
+      </header>
+      {quote ? <div className="board-summary">
+        <span>主力净流入 <b className={directionClass(quote.mainNetInflow, settings)}>{fmtMoney(quote.mainNetInflow)}</b></span>
+        <span>涨 {quote.rising ?? '—'} / 跌 {quote.falling ?? '—'}</span>
+        <small>{stamp(quote.timestamp)}</small>
+      </div> : settings.paused ? <p>已暂停刷新</p> : result
+        ? <button className="retry" onClick={retry}>板块行情获取失败 · 重试</button> : <p>加载行情…</p>}
+      {active && <Members revision={revision} code={detail.code} state={state} onAdd={onAdd}/>}
+    </main>}
+    <section className="boards" hidden={!!detail}>
+      <header>
+        <button aria-expanded={!folded} onClick={() => boards.length ? setFolded(!folded) : onSearch()}>
+          {folded ? <ChevronRight size={13}/> : <ChevronDown size={13}/>} 自选板块 · {boards.length}
+        </button>
+        <button onClick={() => { setFolded(false); onSearch() }}>＋ 板块</button>
+      </header>
+      {!folded && !!boards.length && <div className="board-scroll">
+        {boards.map(({ code, name }) => {
+          const q = result?.data?.get(code)
+          return <div className="board" key={code}>
+            <div className="board-row">
+              <button className="board-toggle" onClick={event => onOpen(code, event.currentTarget)}>
+                <span><b>▸ {q?.name || name}</b>
+                  {q && <><strong className={directionClass(q.changePercent, settings)}>{percent(q.changePercent)}</strong>
+                    <span>主力 <b className={directionClass(q.mainNetInflow, settings)}>{fmtMoney(q.mainNetInflow)}</b></span></>}
+                </span>
+                {q ? <small><span>领涨 {q.leader ?? '—'}</span><span>涨 {q.rising ?? '—'} / 跌 {q.falling ?? '—'}</span>{stamp(q.timestamp)}</small>
+                  : <small>{settings.paused ? '已暂停' : result ? '行情获取失败' : '加载中…'}</small>}
+              </button>
+              {result && (!q || [q.leader, q.rising, q.falling, q.mainNetInflow].includes(null)) &&
+                <button className="retry" title="数据缺失，重试" onClick={retry}><RefreshCw size={12}/>重试</button>}
+              <button title={'移除' + name} onClick={() => onRemove(code)}><X size={14}/></button>
+            </div>
           </div>
-          {expanded && active && <Members revision={revision} code={code} state={state} onAdd={onAdd} interval={interval}/>}
-        </div>
-      })}
-    </div>}
-  </section>
+        })}
+      </div>}
+    </section>
+  </>
 })

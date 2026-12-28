@@ -37,10 +37,15 @@ async function fetchWithRoutes(url: string, init: RequestInit = {}, timeout = 80
 
 export function toSecid(item: Pick<WatchItem, 'market' | 'code'>): string {
   if (item.market === 'SH') return `1.${item.code}`
-  if (item.market === 'SZ') return `0.${item.code}`
+  if (item.market === 'SZ' || item.market === 'BJ') return `0.${item.code}`
   return `116.${item.code.padStart(5, '0')}`
 }
-export function marketFromId(id: number, code: string): Market { return id === 116 ? 'HK' : id === 1 ? 'SH' : code.startsWith('6') || code.startsWith('9') ? 'SH' : 'SZ' }
+export function marketFromId(id: number, code: string): Market {
+  if (id === 116) return 'HK'
+  if (id === 1) return 'SH'
+  if (/^92\d{4}$/.test(code)) return 'BJ'
+  return code.startsWith('6') || code.startsWith('9') ? 'SH' : 'SZ'
+}
 const scaled = (value: unknown, divisor = 100): number | null => typeof value === 'number' && Number.isFinite(value) ? value / divisor : null
 
 export async function getJson(url: string, timeout = 8000, init: RequestInit = {}): Promise<any> {
@@ -253,14 +258,14 @@ export function estimateQuantActivity(trades: TradePrint[], market: Market, larg
 
 export async function fetchHotRank(): Promise<HotRankItem[]> {
   const ranks = await fetchPopularityRows(10)
-  const items: WatchItem[] = ranks.map(v => ({ market: String(v.sc).startsWith('SH') ? 'SH' : 'SZ', code: String(v.sc).slice(2), name: String(v.sc) }))
+  const items: WatchItem[] = ranks.map(v => ({ market: String(v.sc).slice(0, 2) as Market, code: String(v.sc).slice(2), name: String(v.sc) }))
   const quotes = await fetchQuotes(items)
   return quotes.map((quote, i) => ({ ...quote, rank: Number(ranks[i]?.rk ?? i + 1), rankChange: Number(ranks[i]?.hisRc ?? 0) }))
 }
 
 async function fetchPopularityRows(pageSize: number): Promise<any[]> {
   const json = await getJson('https://emappdata.eastmoney.com/stockrank/getAllCurrentList', 8000, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ appId: 'appId01', globalId: '786e4c21-70dc-435a-93bb-38', marketType: '', pageNo: 1, pageSize }) })
-  return objectRows(json?.data).filter(row => /^(SH|SZ)\d{6}$/.test(String(row.sc)))
+  return objectRows(json?.data).filter(row => /^(SH|SZ|BJ)\d{6}$/.test(String(row.sc)))
 }
 
 export async function fetchSectorRank(): Promise<SectorRankItem[]> {
@@ -277,7 +282,7 @@ export async function fetchSectorStocks(sector: SectorRankItem): Promise<SectorS
   const url = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${encodeURIComponent(`b:${sector.code}`)}&fields=${fields}`
   const json = await getJson(url); const rows = objectRows(json?.data?.diff); const now = new Date().toISOString()
   const quotes: Quote[] = rows.filter(row => [0, 1].includes(Number(row.f13))).map(row => {
-    const market: Market = Number(row.f13) === 1 ? 'SH' : 'SZ'; const code = String(row.f12 ?? '').padStart(6, '0')
+    const code = String(row.f12 ?? '').padStart(6, '0'); const market = marketFromId(Number(row.f13), code)
     return { market, code, name: String(row.f14 ?? code), price: scaled(row.f2, 1), previousClose: scaled(row.f18, 1), change: scaled(row.f4, 1), changePercent: scaled(row.f3, 1), mainNetInflow: scaled(row.f62, 1), mainNetRatio: scaled(row.f184, 1), superLargeNet: scaled(row.f66, 1), largeNet: scaled(row.f72, 1), amount: scaled(row.f6, 1), volumeRatio: scaled(row.f10, 1), actualTurnoverRate: scaled(row.f8, 1), bid1Price: null, bid1Volume: null, ask1Price: null, ask1Volume: null, updatedAt: quoteTimestamp(row.f124, now), status: 'live' as const }
   }).filter(item => item.changePercent != null).sort((a, b) => (b.changePercent ?? -Infinity) - (a.changePercent ?? -Infinity)).slice(0, 20)
   let popularity = new Map<string, number>()
@@ -295,9 +300,9 @@ export function labelSectorLeaders(quotes: Quote[], popularity: Map<string, numb
 
 export function parseDirectCode(query: string): SearchResult[] {
   const q = query.trim().toUpperCase().replace(/\s/g, '')
-  if (/^(SH|SZ)\d{6}$/.test(q)) return [{ market: q.slice(0, 2) as Market, code: q.slice(2), name: q }]
+  if (/^(SH|SZ|BJ)\d{6}$/.test(q)) return [{ market: q.slice(0, 2) as Market, code: q.slice(2), name: q }]
   if (/^HK\d{1,5}$/.test(q)) return [{ market: 'HK', code: q.slice(2).padStart(5, '0'), name: q }]
-  if (/^\d{6}$/.test(q)) return [{ market: q.startsWith('6') || q.startsWith('9') ? 'SH' : 'SZ', code: q, name: q }]
+  if (/^\d{6}$/.test(q)) return [{ market: marketFromId(0, q), code: q, name: q }]
   if (/^\d{1,5}$/.test(q)) return [{ market: 'HK', code: q.padStart(5, '0'), name: `HK${q.padStart(5, '0')}` }]
   return []
 }

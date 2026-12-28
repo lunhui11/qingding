@@ -35,7 +35,7 @@ function recordError(error: unknown) {
 }
 
 function isValidMarket(value: unknown): value is Market {
-  return value === 'SH' || value === 'SZ' || value === 'HK'
+  return value === 'SH' || value === 'SZ' || value === 'BJ' || value === 'HK'
 }
 
 function sanitizeWatchItem(input: unknown): WatchItem | null {

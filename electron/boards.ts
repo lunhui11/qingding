@@ -1,4 +1,4 @@
-import { getJson } from './market'
+import { getJson, marketFromId } from './market'
 import type { Board, BoardQuote, Directory, Member } from './types'
 
 type Row = Record<string, unknown>
@@ -27,7 +27,7 @@ async function request(path: string) {
   throw Error('板块请求失败')
 }
 
-async function pages(fs: string, allowPartial = false) {
+async function directoryPages(fs: string) {
   const fetchPage = (pn: number) => request(`clist/get?pn=${pn}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f3&fs=${fs}`)
   const first = await fetchPage(1)
   const rows = [...first.rows]
@@ -41,10 +41,7 @@ async function pages(fs: string, allowPartial = false) {
       if (next.status === 'rejected' || next.value.total !== first.total) failed = true
       else rows.push(...next.value.rows)
     }
-    if (failed) {
-      if (!allowPartial) throw Error('成分股分页不完整')
-      break
-    }
+    if (failed) break
   }
   return { rows, total: first.total }
 }
@@ -61,7 +58,7 @@ export async function boardDirectory(): Promise<Directory> {
   if (pending) return pending
   pending = (async () => {
     const parts = await Promise.allSettled((['concept', 'industry'] as const).map(async kind => {
-      const { rows, total } = await pages(kind === 'concept' ? 'm:90+t:3' : 'm:90+t:2', true)
+      const { rows, total } = await directoryPages(kind === 'concept' ? 'm:90+t:3' : 'm:90+t:2')
       const items = parseDirectory(rows, kind)
       return { items, total }
     }))
@@ -101,15 +98,51 @@ export function parseMembers(rows: Row[], total: number): Member[] {
   for (const row of rows) {
     if ((row.f13 !== 0 && row.f13 !== 1) || typeof row.f12 !== 'string' || !/^\d{6}$/.test(row.f12)
       || typeof row.f14 !== 'string' || !row.f14) continue
-    members.set(row.f13 + '.' + row.f12, { market: row.f13 === 1 ? 'SH' : 'SZ', code: row.f12, name: row.f14,
+    members.set(row.f13 + '.' + row.f12, { market: marketFromId(row.f13, row.f12), code: row.f12, name: row.f14,
       price: numeric(row.f2), changePercent: numeric(row.f3), mainNetInflow: numeric(row.f62), timestamp: time(row.f124) })
   }
-  if (!members.size || members.size !== total) throw Error('成分股分页不完整')
+  // A small overlap is usable with the actual count shown. Reject large discrepancies in either direction.
+  if (!members.size || Math.abs(members.size - total) > total * 0.05) throw Error('数据不完整')
   return [...members.values()].sort((a, b) => (b.changePercent ?? -Infinity) - (a.changePercent ?? -Infinity))
+}
+
+const memberHosts = ['push2', '80.push2', '82.push2', 'push2delay']
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+async function memberPage(code: string, pn: number, preferred: string) {
+  const path = `clist/get?pn=${pn}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f12&fs=b:${code}&fields=${fields}`
+  const hosts = [preferred, ...memberHosts.filter(h => h !== preferred)]
+  const errors: string[] = []
+  for (const host of hosts) {
+    if (errors.length) await wait(200 * errors.length)
+    try {
+      const json = await getJson(`https://${host}.eastmoney.com/api/qt/${path}`, 3000)
+      return { ...page(json), host }
+    } catch (error) {
+      const message = String(error)
+      errors.push(/429/.test(message) ? '接口限流'
+        : /abort|timed?[_ ]?out/i.test(message) ? '网络超时'
+        : /板块数据缺失/.test(message) ? '数据不完整'
+        : /SyntaxError|EMPTY_RESPONSE|板块接口异常/.test(message) ? '接口响应异常' : '网络连接失败')
+    }
+  }
+  throw Error(errors.includes('接口限流') ? '接口限流' : errors[0])
 }
 
 export async function boardMembers(code: string) {
   if (!isBoard(code)) throw Error('板块代码无效')
-  const { rows, total } = await pages('b:' + code)
-  return parseMembers(rows, total)
+  // Keep one working route for the snapshot. Never mix a changing price rank into pagination.
+  const first = await memberPage(code, 1, memberHosts[0])
+  const { rows } = first
+  let { host, total } = first
+  let delayed = host === 'push2delay'
+  for (let pn = 2; pn <= Math.ceil(total / 100); pn++) {
+    const next = await memberPage(code, pn, host)
+    host = next.host
+    delayed ||= host === 'push2delay'
+    total = next.total
+    rows.push(...next.rows)
+  }
+  const items = parseMembers(rows, total)
+  return { items, total, delayed }
 }
