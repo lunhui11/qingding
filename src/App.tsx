@@ -64,9 +64,9 @@ export default function App() {
     boardTrigger.current = trigger
     setBoardCode(code)
   }, [])
-  const closeBoard = useCallback(() => {
+  const closeBoard = useCallback((restoreFocus = true) => {
     setBoardCode(undefined)
-    requestAnimationFrame(() => boardTrigger.current?.focus({ preventScroll: true }))
+    if (restoreFocus) requestAnimationFrame(() => boardTrigger.current?.focus({ preventScroll: true }))
   }, [])
   const [addBoards, setAddBoards] = useState(false)
   const [pinned, setPinned] = useState(true)
@@ -372,6 +372,7 @@ export default function App() {
   }, [])
 
   const removeBoard = useCallback((code: string) => {
+    setBoardCode(undefined)
     void save(current => ({ boards: current.boards.filter(item => item.code !== code) }))
   }, [save])
 

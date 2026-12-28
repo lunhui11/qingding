@@ -21,17 +21,20 @@
 .boards { border: 1px solid var(--border); border-radius: 7px; overflow: hidden }
 .boards button, .search-tabs button { border: none; background: none; padding: 4px 6px; cursor: pointer; font-size: 11px }
 .boards button:hover, .search-tabs [aria-pressed=true] { background: var(--surface); color: var(--accent) }
-.boards header, .board-row, .board-toggle > span, .board-toggle > small, .search-tabs { display: flex; align-items: center; justify-content: space-between; gap: 4px }
+.boards header, .search-tabs { display: flex; align-items: center; justify-content: space-between; gap: 4px }
 .boards header { background: var(--surface); padding: 0 3px }
 .boards header button { display: flex; align-items: center; gap: 3px; font-weight: 600 }
-.boards header button:last-child, .member button { color: var(--accent) }
-.board-scroll { max-height: 28vh; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain }
-.board-row { position: sticky; top: 0; z-index: 1; background: var(--surface-elevated); border-top: 1px solid var(--border) }
-.boards .board-toggle { flex: 1; text-align: left; min-width: 0; padding: 4px 0 5px 8px; font-size: 12px }
-.board-toggle > span > b, .board-toggle small span:first-child, .member span:first-child b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.board-toggle > span > span, .board-toggle small span:last-child { flex: none }
+.member button { color: var(--accent) }
+.board-tabs, .board-track { display: flex; min-width: 0; gap: 3px }
+.board-tabs { flex: none; margin: 0 10px 5px; border-bottom: 1px solid var(--border); align-items: flex-start }
+.board-track { flex: 1; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent }
+.board-tabs button { flex: none; padding: 5px 4px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 11px; white-space: nowrap; cursor: pointer }
+.board-tabs button:hover, .board-tabs button[aria-current] { background: var(--surface); border-radius: 5px 5px 0 0 }
+.board-tabs button[aria-current] { color: var(--accent); border-color: currentColor; font-weight: 600 }
+.board-tabs .add-board { color: var(--accent) }
+.board-toggle small { margin-left: 3px; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.member span:first-child b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .boards small { font-size: 10px; color: var(--muted); line-height: 1.5 }
-.board-toggle > small { margin-top: 2px; white-space: nowrap }
 .boards .retry { display: flex; gap: 3px; align-items: center }
 .board-members { padding: 3px 7px }
 .member { display: grid; grid-template-columns: 1fr 1.15fr auto auto; align-items: center; gap: 4px; padding: 3px 0; border-top: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 39px }
@@ -53,14 +56,14 @@
   .portfolio-summary { padding: 3px 6px; gap: 2px }
   .watch-groups, .portfolio-summary { margin-bottom: 4px }
   .scan-summary { margin-bottom: 2px }
-  .board-scroll { max-height: 25vh }
   .stock-card:not(.expanded) .stock-main { padding-block: 5px; min-height: 54px }
 }
 .app-shell[data-theme=light] { --panel: #fff; --line: #d7e0e4 }
 .watch-page:not([hidden]) { display: contents }
 .boards.board-detail { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 5px }
 .board-detail header { padding: 6px; font-size: 14px }
-.board-detail header button { font-size: 12px; color: var(--accent) }
+.board-detail header button { flex: none; font-size: 12px; color: var(--accent) }
+.board-detail header button:last-child { color: var(--muted); font-size: 11px }
 .board-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px; padding: 8px }
 .board-detail p, .board-detail .retry { margin: 10px auto }
 .board-detail .retry { font-size: 12px }

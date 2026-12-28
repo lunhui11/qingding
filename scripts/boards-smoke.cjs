@@ -49,17 +49,22 @@ if (process.argv.includes('--live')) {
   return
 }
 const cards = require('../electron/fixtures/boards.json')
+// One extra synthetic board forces overflow in the minimum window.
+const extra = { ...cards.data.diff[0], f12: 'BK9999', f14: '滚动测试板块' }
 const members = require('../electron/fixtures/members.json')
 let memberRequests = 0, membersFailed = true, failed = true, requests = 0
 market.getJson = async url => {
   requests++
-  if (url.includes('fs=m:90+t:')) return { rc: 0, data: { total: 1, diff: [cards.data.diff[url.includes('t:3') ? 1 : 0]] } }
+  if (url.includes('fs=m:90+t:')) {
+    const diff = url.includes('t:3') ? [cards.data.diff[1]] : [cards.data.diff[0], extra]
+    return { rc: 0, data: { total: diff.length, diff } }
+  }
   if (url.includes('fs=b:BK0477')) {
     memberRequests++
     if (membersFailed) throw Error('HTTP 429')
     return members
   }
-  if (url.includes('secids=90.BK0477') && !failed) return cards
+  if (url.includes('secids=90.BK0477') && !failed) return { rc: 0, data: { total: 3, diff: [...cards.data.diff, extra] } }
   throw Error('offline')
 }
 market.fetchQuotes = async items => items.map(v => ({ ...v, price: 12345.67, changePercent: -1.23, updatedAt: new Date().toISOString(), status: 'live' }))
@@ -82,28 +87,70 @@ async function run() {
   win.setSize(360,420)
   await js('window.marketFloat.setDecoy(false)')
   await wait("!!document.querySelector('.tool-actions .add')")
-  await click('.tool-actions .add')
-  await click('.search-tabs button:last-child')
-  await wait("document.querySelectorAll('.board-result').length === 2")
+  const labels = () => js("Array.from(document.querySelectorAll('.board-tabs button'), b=>b.firstChild.textContent)")
+  const selected = async name => {
+    await wait(`document.querySelector('.board-tabs [aria-current=page]')?.firstChild.textContent === '${name}'`)
+    assert(await js(`(() => {
+      const tabs = document.querySelectorAll('.board-tabs [aria-current=page]')
+      return tabs.length === 1 && getComputedStyle(tabs[0]).borderBottomColor !== 'rgba(0, 0, 0, 0)'
+    })()`))
+  }
+  assert.deepEqual(await labels(), ['自选个股','＋ 板块'])
+  await selected('自选个股')
+  await click('.add-board')
+  await wait("document.querySelectorAll('.board-result').length === 3")
   await js(`(() => {const e=document.querySelector('.searchbox input')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'酿酒')
     e.dispatchEvent(new Event('input',{bubbles:true}))})()`)
   await wait("document.querySelectorAll('.board-result').length === 1")
   await click('.board-result')
-  await wait("!!document.querySelector('.board-row .retry')")
-  assert(!await js("document.querySelector('.board-row').innerText.includes('%')"))
+  await wait("document.querySelector('.board-toggle')?.innerText.includes('行情失败')")
+  assert(!await js("document.querySelector('.board-toggle').innerText.includes('%')"))
+  await click('.board-toggle')
+  await wait("!!document.querySelector('.board-detail > .retry')")
   failed = false
-  await click('.board-row .retry')
-  await wait("document.querySelector('.board-row').innerText.includes('尼雅')")
-  assert.equal(file().boards[0].code,'BK0477')
-  console.log('PASS board search, add, failure without fake values, retry and disk save')
+  await click('.board-detail > .retry')
+  await wait("document.querySelector('.board-toggle').innerText.includes('-0.74%')")
+  assert.deepEqual(file().boards[0], {code:'BK0477',name:'酿酒概念',kind:'concept'})
+  console.log('PASS empty tabs, board search, add, failure without fake values, retry and disk save')
+  await click('.add-board')
+  await wait("!!document.querySelector('.board-result:enabled')")
+  await click('.board-result:enabled')
+  await wait("document.querySelector('.board-toggle:last-child')?.innerText.includes('+5.99%')")
+  assert.deepEqual(await labels(), ['自选个股','酿酒概念','通信线缆及配套','＋ 板块'])
+  await selected('酿酒概念')
+  await click('.board-toggle:last-child')
+  await selected('通信线缆及配套')
+  await wait("document.querySelector('.board-detail header b').innerText==='通信线缆及配套'")
+  await click('.add-board')
+  await wait("!!document.querySelector('.board-result:enabled')")
+  await click('.board-result:enabled')
+  await wait("document.querySelectorAll('.board-toggle').length === 3")
+  await click('.board-toggle:last-child')
+  await selected('滚动测试板块')
+  assert(await js(`(() => {
+    const track = document.querySelector('.board-track')
+    return track.scrollWidth > track.clientWidth && track.scrollLeft > 0 && document.body.scrollWidth <= innerWidth
+  })()`))
+  await click('[title="移除滚动测试板块"]')
+  await selected('自选个股')
+  await click('.board-toggle')
+  await selected('酿酒概念')
+  await click('.board-tabs > button:first-child')
+  await selected('自选个股')
+  await wait("document.querySelector('.watch-groups').checkVisibility() && !document.querySelector('.board-detail')")
+  await js("document.querySelector('.board-track').scrollLeft=0")
+  await sleep(200)
+  fs.writeFileSync(path.join(output,'tabs.png'),(await win.webContents.capturePage()).toPNG())
+  console.log('PASS ordered tabs, switching, active highlight, overflow and stock groups')
   const escape = () => js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'Escape'}))")
   await js("document.querySelector('.watchlist').style.maxHeight='95px';document.querySelector('.watchlist').scrollTop=50")
   const scroll = await js("document.querySelector('.watchlist').scrollTop")
   assert(scroll > 0)
   await click('.board-toggle')
   await wait("document.activeElement.matches('.board-detail header button')")
-  assert(await js("!document.querySelector('.watchlist').checkVisibility() && !document.querySelector('.board-row').checkVisibility()"))
+  assert(await js("!document.querySelector('.watchlist').checkVisibility() && !document.querySelector('.watch-groups').checkVisibility() && document.querySelector('.board-tabs').checkVisibility()"))
+  await selected('酿酒概念')
   assert(await js("['酿酒概念','主力净流入','涨 ','跌 ','%'].every(t=>document.querySelector('.board-detail').innerText.includes(t))"))
   await wait("document.querySelector('.board-detail .retry')?.innerText.includes('接口限流')")
   membersFailed = false
@@ -123,6 +170,7 @@ async function run() {
   await wait("window.marketFloat.loadState().then(s=>s.watchlist.some(x=>x.code==='600084'))")
   await click('.board-detail header button')
   await wait("document.activeElement.matches('.board-toggle') && !document.querySelector('.board-detail')")
+  await selected('自选个股')
   assert.equal(await js("document.querySelector('.watchlist').scrollTop"),scroll)
   // Accelerate polling in the renderer so a leaked timer also fires during the checks.
   await js(`window.realTimeout = window.setTimeout
@@ -132,6 +180,7 @@ async function run() {
   await wait("!!document.querySelector('.member')")
   await escape()
   await wait("document.activeElement.matches('.board-toggle') && !document.querySelector('.board-detail')")
+  await selected('自选个股')
   assert.equal(await js("document.querySelector('.watchlist').scrollTop"),scroll)
   const before = memberRequests
   await click('.board-toggle')
@@ -166,13 +215,13 @@ async function run() {
   await wait("!document.querySelector('.member')")
   console.log('PASS add stock, focus position editor without duplicates')
   await click('[title="暂停刷新"]')
-  await wait("document.querySelector('.board-row').innerText.includes('已暂停')")
+  await wait("document.querySelector('.board-toggle').innerText.includes('已暂停')")
   const paused = requests
   await js("document.body.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'F5'}))")
   await sleep(100)
   assert.equal(requests,paused)
   await click('[title="继续刷新"]')
-  await wait("document.querySelector('.board-row').innerText.includes('尼雅')")
+  await wait("document.querySelector('.board-toggle').innerText.includes('-0.74%')")
   await js("document.body.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'k',ctrlKey:true}))")
   await wait("!!document.querySelector('.searchbox')")
   await js("window.marketFloat.setDecoy(true)")
@@ -183,7 +232,15 @@ async function run() {
   await wait("!!document.querySelector('.decoy-actions')")
   await js('window.marketFloat.setDecoy(false)')
   await wait("!!document.querySelector('.board-toggle')")
+  await click('.board-toggle:last-child')
+  await selected('通信线缆及配套')
+  await click('[title="移除通信线缆及配套"]')
+  await selected('自选个股')
+  await click('.board-toggle')
+  await selected('酿酒概念')
   await click('[title="移除酿酒概念"]')
+  await selected('自选个股')
+  assert.deepEqual(await labels(), ['自选个股','＋ 板块'])
   await wait("window.marketFloat.loadState().then(s=>!s.boards.length)")
   assert.equal(file().boards.length,0)
   console.log('PASS reload and delete')

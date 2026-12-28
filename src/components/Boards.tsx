@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, RefreshCw, X } from 'lucide-react'
 import type { AppState, Board, BoardQuote, Directory, Quote, WatchItem } from '../types'
 import { directionClass, displayMarket, fmtMoney, fmtPrice, isTradingTime, secid } from '../utils'
 import { searchBoards } from '../boards'
@@ -88,7 +87,7 @@ async function summaries(key: string) {
 interface Props {
   detail?: Board
   onOpen(code: string, trigger: HTMLButtonElement): void
-  onBack(): void
+  onBack(restoreFocus?: boolean): void
   state: AppState
   visible: boolean
   revision: number
@@ -120,18 +119,39 @@ function Members({ code, state, onAdd, revision }: Pick<Props, 'state' | 'onAdd'
 
 export default memo(function Boards({ detail, onOpen, onBack, state, visible, revision, onAdd, onRemove, onSearch }: Props) {
   const { boards, settings } = state
-  const [folded, setFolded] = useState(false)
   const interval = Math.max(20000, settings.refreshMs * 2)
-  const active = !folded && visible && !settings.paused
+  const active = visible && !settings.paused
   const key = active ? boards.map(v => v.code).join(',') : ''
   const { result, retry } = usePoll(key, summaries, interval, revision)
   const quote = detail && result?.data?.get(detail.code)
   return <>
-    {detail && <main className="boards board-detail" aria-label="板块详情">
+    <nav className="board-tabs" aria-label="自选导航">
+      <button aria-current={!detail ? 'page' : undefined} onClick={() => onBack(false)}>自选个股</button>
+      <div className="board-track" onWheel={event => {
+        if (!event.deltaX && !event.ctrlKey && !event.shiftKey) event.currentTarget.scrollLeft += event.deltaY
+      }}>
+        {boards.map(({ code, name }) => {
+          const q = result?.data?.get(code)
+          return <button key={code} className="board-toggle" aria-current={detail?.code === code ? 'page' : undefined}
+            title={q ? q.name + ' · ' + stamp(q.timestamp) : name}
+            onClick={event => {
+              event.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+              onOpen(code, event.currentTarget)
+            }}>
+            {q?.name || name}
+            {q ? <small className={directionClass(q.changePercent, settings)}>{percent(q.changePercent)}</small>
+              : <small>{settings.paused ? '已暂停' : result ? '行情失败' : '…'}</small>}
+          </button>
+        })}
+      </div>
+      <button className="add-board" onClick={onSearch}>＋ 板块</button>
+    </nav>
+    {detail && <main key={detail.code} className="boards board-detail" aria-label="板块详情">
       <header>
-        <button autoFocus onClick={onBack} title="返回自选 (Esc)">‹ 返回</button>
+        <button autoFocus onClick={() => onBack()} title="返回自选 (Esc)">‹ 返回</button>
         <b>{quote?.name || detail.name}</b>
         <strong className={directionClass(quote?.changePercent ?? null, settings)}>{percent(quote?.changePercent)}</strong>
+        <button title={'移除' + detail.name} onClick={() => onRemove(detail.code)}>移除</button>
       </header>
       {quote ? <div className="board-summary">
         <span>主力净流入 <b className={directionClass(quote.mainNetInflow, settings)}>{fmtMoney(quote.mainNetInflow)}</b></span>
@@ -141,33 +161,5 @@ export default memo(function Boards({ detail, onOpen, onBack, state, visible, re
         ? <button className="retry" onClick={retry}>板块行情获取失败 · 重试</button> : <p>加载行情…</p>}
       {active && <Members revision={revision} code={detail.code} state={state} onAdd={onAdd}/>}
     </main>}
-    <section className="boards" hidden={!!detail}>
-      <header>
-        <button aria-expanded={!folded} onClick={() => boards.length ? setFolded(!folded) : onSearch()}>
-          {folded ? <ChevronRight size={13}/> : <ChevronDown size={13}/>} 自选板块 · {boards.length}
-        </button>
-        <button onClick={() => { setFolded(false); onSearch() }}>＋ 板块</button>
-      </header>
-      {!folded && !!boards.length && <div className="board-scroll">
-        {boards.map(({ code, name }) => {
-          const q = result?.data?.get(code)
-          return <div className="board" key={code}>
-            <div className="board-row">
-              <button className="board-toggle" onClick={event => onOpen(code, event.currentTarget)}>
-                <span><b>▸ {q?.name || name}</b>
-                  {q && <><strong className={directionClass(q.changePercent, settings)}>{percent(q.changePercent)}</strong>
-                    <span>主力 <b className={directionClass(q.mainNetInflow, settings)}>{fmtMoney(q.mainNetInflow)}</b></span></>}
-                </span>
-                {q ? <small><span>领涨 {q.leader ?? '—'}</span><span>涨 {q.rising ?? '—'} / 跌 {q.falling ?? '—'}</span>{stamp(q.timestamp)}</small>
-                  : <small>{settings.paused ? '已暂停' : result ? '行情获取失败' : '加载中…'}</small>}
-              </button>
-              {result && (!q || [q.leader, q.rising, q.falling, q.mainNetInflow].includes(null)) &&
-                <button className="retry" title="数据缺失，重试" onClick={retry}><RefreshCw size={12}/>重试</button>}
-              <button title={'移除' + name} onClick={() => onRemove(code)}><X size={14}/></button>
-            </div>
-          </div>
-        })}
-      </div>}
-    </section>
   </>
 })
