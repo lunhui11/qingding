@@ -25,8 +25,7 @@ const CN_HOLIDAYS_2026 = new Set([
   '2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07'
 ])
 
-export const isTradingTime = (date = new Date(), markets?: Market[]) => {
-  const parts = new Intl.DateTimeFormat('en-US', {
+const tradingClock = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Shanghai',
     year: 'numeric',
     month: '2-digit',
@@ -35,7 +34,9 @@ export const isTradingTime = (date = new Date(), markets?: Market[]) => {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23'
-  }).formatToParts(date)
+  })
+export const isTradingTime = (date = new Date(), markets?: readonly Market[]) => {
+  const parts = tradingClock.formatToParts(date)
   const value = (type: string) => parts.find(part => part.type === type)?.value
   if (['Sat', 'Sun'].includes(value('weekday') ?? '')) return false
   const dateKey = `${value('year')}-${value('month')}-${value('day')}`

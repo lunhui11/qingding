@@ -1,3 +1,5 @@
+import { BoardResults } from './Boards'
+import { addWatch } from '../boards'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Eye, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import type { AppState, HotRankItem, PriceAlert, SearchResult, SectorRankItem, SectorStockItem, WatchItem } from '../types'
@@ -53,7 +55,7 @@ export function SectorRankPanel({ items, loading: listLoading, state, onRefresh,
           </div>
           <div className="panel-head-actions">
             {!selected && <button title="刷新板块榜" disabled={listLoading} onClick={onRefresh}><RefreshCw size={15} /></button>}
-            <button onClick={onClose}><X size={18} /></button>
+            <button title="关闭板块榜" onClick={onClose}><X size={18} /></button>
           </div>
         </div>
         {selected ? (
@@ -86,7 +88,7 @@ export function SectorRankPanel({ items, loading: listLoading, state, onRefresh,
                 <em className={directionClass(item.changePercent, state.settings)}>{item.changePercent == null ? '—' : `${item.changePercent > 0 ? '+' : ''}${item.changePercent.toFixed(2)}%`}</em>
                 <i className={directionClass(item.mainNetInflow, state.settings)}>{fmtMoney(item.mainNetInflow)}<small>{item.mainNetRatio == null ? '' : `${item.mainNetRatio.toFixed(2)}%`}</small></i>
               </button>
-            )) : <p>板块数据加载中或暂时不可用</p>}
+            )) : <p>{listLoading ? '板块加载中…' : '板块获取失败，请点击刷新'}</p>}
           </div>
         )}
         <p className="fineprint">{selected ? '涨幅与资金龙头按当前板块榜数据计算；人气龙头来自公开实时人气榜。龙头标签仅描述当前数据，不代表投资建议。' : '点击板块可查看涨幅前 20 成分股及龙头标记。'}</p>
@@ -95,7 +97,9 @@ export function SectorRankPanel({ items, loading: listLoading, state, onRefresh,
   )
 }
 
-export function AddStock({ state, targetGroupId, onSave, onClose }: { state: AppState; targetGroupId?: string; onSave(p: Partial<AppState>): void; onClose(): void }) {
+export function AddStock({ state, initialBoards, targetGroupId, onSave, onClose }: { state: AppState; initialBoards: boolean; targetGroupId?: string; onSave(p: Partial<AppState>): void; onClose(): void }) {
+  const [boards, setBoards] = useState(initialBoards)
+  const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
@@ -106,6 +110,7 @@ export function AddStock({ state, targetGroupId, onSave, onClose }: { state: App
 
   const search = (value: string) => {
     const version = ++requestVersion.current
+    setFailed(false)
     setQuery(value)
     setResults([])
     clearTimeout(timer.current)
@@ -116,7 +121,7 @@ export function AddStock({ state, targetGroupId, onSave, onClose }: { state: App
         const loaded = await window.marketFloat.searchStocks(value)
         if (version === requestVersion.current) setResults(loaded)
       } catch {
-        if (version === requestVersion.current) setResults([])
+        if (version === requestVersion.current) setFailed(true)
       } finally {
         if (version === requestVersion.current) setLoading(false)
       }
@@ -124,11 +129,7 @@ export function AddStock({ state, targetGroupId, onSave, onClose }: { state: App
   }
 
   const add = (item: SearchResult) => {
-    const exists = state.watchlist.some(v => secid(v) === secid(item))
-    const list = exists
-      ? state.watchlist.map(v => secid(v) === secid(item) ? { ...v, hidden: false, name: item.name, groupId: targetGroupId ?? v.groupId } : v)
-      : [...state.watchlist, { ...item, groupId: targetGroupId }]
-    onSave({ watchlist: list })
+    onSave({ watchlist: addWatch(state.watchlist, item, targetGroupId) })
     onClose()
   }
 
@@ -140,7 +141,13 @@ export function AddStock({ state, targetGroupId, onSave, onClose }: { state: App
     <div className="overlay" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <section className="panel add-panel">
         <div className="panel-head"><h2>添加自选</h2><button onClick={onClose}><X size={18} /></button></div>
-        <div className="searchbox"><Search size={16} /><input autoFocus value={query} onChange={e => search(e.target.value)} placeholder="输入名称、600519、HK00700" /></div>
+        <div className="search-tabs">{['个股', '行业 / 概念板块'].map((label, i) =>
+          <button key={label} aria-pressed={boards === Boolean(i)} onClick={() => { search(''); setBoards(Boolean(i)) }}>{label}</button>)}</div>
+        <div className="searchbox"><Search size={16} /><input key={String(boards)} autoFocus value={query} onChange={e => boards ? setQuery(e.target.value) : search(e.target.value)} placeholder={boards ? '板块名称或 BK 代码' : '输入名称、600519、HK00700'} /></div>
+        {boards ? <div className="results board-results"><BoardResults query={query} boards={state.boards} add={item => {
+          onSave({ boards: [...state.boards, item] })
+          onClose()
+        }}/></div> : <>
         {!query && hidden.length > 0 && (
           <div className="hidden-stocks">
             <header>已隐藏自选</header>
@@ -150,9 +157,9 @@ export function AddStock({ state, targetGroupId, onSave, onClose }: { state: App
         <div className="results">
           {loading && <p>搜索中…</p>}
           {results.map(v => <button key={secid(v)} onClick={() => add(v)}><span className="market-badge">{displayMarket(v.market)}</span><b>{v.name}</b><small>{v.code}</small><Plus size={16} /></button>)}
-          {query && !loading && !results.length && <p>未找到匹配标的</p>}
+          {failed ? <button className="retry" onClick={() => search(query)}>搜索失败，点击重试</button> : query && !loading && !results.length && <p>未找到匹配标的</p>}
         </div>
-        <p className="fineprint">支持沪深 6 位代码及港股代码；隐藏的股票可在这里直接恢复。</p>
+        <p className="fineprint">支持沪深 6 位代码及港股代码；隐藏的股票可在这里直接恢复。</p></>}
       </section>
     </div>
   )
@@ -189,7 +196,7 @@ export function HotRankPanel({ items, loading, state, onRefresh, onSave, onClose
                 <button disabled={added} onClick={() => add(item)}>{added ? '已添加' : '+ 自选'}</button>
               </div>
             )
-          }) : <p>热度数据加载中或暂时不可用</p>}
+          }) : <p>{loading ? '热度加载中…' : '热度获取失败，请点击刷新'}</p>}
         </div>
         <p className="fineprint">热度排名来自公开行情源，仅反映关注度，不代表买卖建议。</p>
       </section>

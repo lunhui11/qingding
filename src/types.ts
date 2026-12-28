@@ -1,3 +1,5 @@
+import type { Board, BoardQuote, Member, Directory } from "../electron/types"
+export type { Board, BoardQuote, Member, Directory }
 export type Market = 'SH' | 'SZ' | 'HK'
 export interface WatchItem { market: Market; code: string; name: string; hidden?: boolean; groupId?: string; costPrice?: number; holdingLots?: number; lotSize?: number }
 export interface TrendPoint { time: string; value: number }
@@ -33,10 +35,11 @@ export interface Settings {
   autoHideEdge: boolean;
 }
 export interface WatchGroup { id: string; name: string }
-export interface AppState { watchGroups: WatchGroup[]; watchlist: WatchItem[]; alerts: PriceAlert[]; todos: string; todoItems: TodoItem[]; todoLogs: TodoLog[]; settings: Settings; windowBounds?: { x: number; y: number; width: number; height: number } }
+export interface AppState { boards: Board[]; watchGroups: WatchGroup[]; watchlist: WatchItem[]; alerts: PriceAlert[]; todos: string; todoItems: TodoItem[]; todoLogs: TodoLog[]; settings: Settings; windowBounds?: { x: number; y: number; width: number; height: number } }
 export interface SearchResult { market: Market; code: string; name: string }
 
 export interface MarketFloatAPI {
+  boardDirectory(): Promise<Directory>; boardQuotes(codes: string[]): Promise<BoardQuote[]>; boardMembers(code: string): Promise<Member[]>; setPinned(value: boolean): Promise<void>
   loadState(): Promise<AppState>; saveState(patch: Partial<AppState>): Promise<AppState>;
   fetchQuotes(items: WatchItem[]): Promise<Quote[]>; fetchDetail(item: WatchItem, scope?: 'full' | 'live' | 'history', largeOrderThreshold?: number): Promise<DetailData>;
   fetchHotRank(): Promise<HotRankItem[]>; fetchSectorRank(): Promise<SectorRankItem[]>; fetchSectorStocks(sector: SectorRankItem): Promise<SectorStockItem[]>;

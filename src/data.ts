@@ -8,12 +8,13 @@ export function mergeAlertRules(current: PriceAlert[], stockId: string, edited: 
   })]
 }
 
+const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
 export function mergeQuote(loaded: Quote, previous?: Quote): Quote {
   if (!previous) return loaded
   if (loaded.status === 'offline' || loaded.price == null) return { ...previous, status: 'delayed' }
   // Keep missing values, but keep their original timestamp too. A backup price is not fresh fund data.
   const next = { ...loaded }
-  const sameDay = new Date(loaded.updatedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }) === new Date(previous.updatedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
+  const sameDay = day.format(new Date(loaded.updatedAt)) === day.format(new Date(previous.updatedAt))
   for (const key of ['mainNetInflow', 'mainNetRatio', 'superLargeNet', 'largeNet', 'amount', 'volumeRatio', 'actualTurnoverRate'] as const) {
     const isFund = ['mainNetInflow', 'mainNetRatio', 'superLargeNet', 'largeNet'].includes(key)
     if (sameDay && next[key] == null && (!isFund || loaded.mainNetInflow == null)) next[key] = previous[key]

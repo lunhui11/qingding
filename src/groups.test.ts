@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from './types'
 import { createWatchGroup, deleteWatchGroup, filterWatchGroup, moveStockToGroup, renameWatchGroup } from './groups'
-const state: AppState = { watchGroups: [{ id: 'long', name: '长线' }, { id: 'short', name: '短线' }], watchlist: [
+const state: AppState = { boards: [], watchGroups: [{ id: 'long', name: '长线' }, { id: 'short', name: '短线' }], watchlist: [
   { market: 'SH', code: '600519', name: 'A', groupId: 'long', costPrice: 10, holdingLots: 5 },
   { market: 'SZ', code: '000001', name: 'B' },
   { market: 'HK', code: '00700', name: 'C', groupId: 'long', hidden: true }

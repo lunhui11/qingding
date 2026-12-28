@@ -11,6 +11,7 @@ import './hot-rank.css'
 import './watch-optimizer.css'
 import './intraday.css'
 import './enhancements.css'
+import './boards.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -19,5 +19,14 @@ export interface TodoItem { id: string; text: string; tag: string; completed: bo
 export interface TodoLog { id: string; savedAt: string; items: TodoItem[] }
 export interface Settings { refreshMs: number; idleRefreshMs: number; opacity: number; theme: 'dark' | 'light'; colorMode: 'cn' | 'global'; tickerShortcut: string; notesShortcut: string; hideShortcut: string; notifications: boolean; launchAtLogin: boolean; locked: boolean; paused: boolean; commissionRate: number; minimumCommission: number; stampDutyRate: number; compactMode: boolean; positionsFirst: boolean; watchSortMode: WatchSortMode; largeOrderThreshold: number; autoHideEdge: boolean }
 export interface WatchGroup { id: string; name: string }
-export interface AppState { watchGroups: WatchGroup[]; watchlist: WatchItem[]; alerts: PriceAlert[]; todos: string; todoItems: TodoItem[]; todoLogs: TodoLog[]; settings: Settings; windowBounds?: Electron.Rectangle }
+export interface AppState { boards: Board[]; watchGroups: WatchGroup[]; watchlist: WatchItem[]; alerts: PriceAlert[]; todos: string; todoItems: TodoItem[]; todoLogs: TodoLog[]; settings: Settings; windowBounds?: import('electron').Rectangle }
 export interface SearchResult { market: Market; code: string; name: string }
+export type Board = Pick<SectorRankItem, 'code' | 'name' | 'kind'>
+export interface BoardQuote {
+  code: string; name: string; changePercent: number | null; mainNetInflow: number | null
+  rising: number | null; falling: number | null; leader: string | null; timestamp: number
+}
+export interface Member extends WatchItem {
+  price: number | null; changePercent: number | null; mainNetInflow: number | null; timestamp: number | null
+}
+export interface Directory { items: Board[]; incomplete: boolean }

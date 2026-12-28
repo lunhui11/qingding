@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Boards, { indices, Indices } from './components/Boards'
+import { addWatch } from './boards'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Eye, Flame, LayoutGrid, Moon, Pause, Play, Plus, Rows3, Sun } from 'lucide-react'
 import type { AppState, DetailData, HotRankItem, Quote, SectorRankItem, TodoItem, TodoLog, WatchItem } from './types'
 import { alertTriggered, calculatePortfolioSummary, calculatePositionProfit, isTradingTime, secid } from './utils'
 import TitleBar from './components/TitleBar'
 import Decoy from './components/Decoy'
 import SettingsPanel from './components/SettingsPanel'
-import StockCard from './components/StockCard'
 import PortfolioSummaryBar from './components/PortfolioSummaryBar'
 import { AddStock, AlertEditor, HotRankPanel, SectorRankPanel } from './components/Panels'
 import { mergeAlertRules, mergeDetail, mergeQuote } from './data'
 import { createWatchGroup, deleteWatchGroup, filterWatchGroup, moveStockToGroup, renameWatchGroup } from './groups'
 import { GroupBar, GroupManager } from './components/WatchGroups'
 
+const StockCard = lazy(() => import('./components/StockCard'))
+
 const fallbackState: AppState = {
+  boards: [],
   watchGroups: [],
   watchlist: [],
   alerts: [],
@@ -37,7 +41,7 @@ const fallbackState: AppState = {
     stampDutyRate: 0.05,
     compactMode: false,
     positionsFirst: true,
-    watchSortMode: 'manual',
+    watchSortMode: 'change',
     largeOrderThreshold: 200000,
     autoHideEdge: false
   }
@@ -47,11 +51,18 @@ export default function App() {
   const [state, setState] = useState<AppState>(fallbackState)
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [details, setDetails] = useState<Record<string, DetailData>>({})
+  const [detailFailure, setDetailFailure] = useState<string>()
   const [expanded, setExpanded] = useState<string>()
   const [focused, setFocused] = useState<string>()
   const [decoy, setDecoy] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [addBoards, setAddBoards] = useState(false)
+  const [pinned, setPinned] = useState(true)
+  const [visible, setVisible] = useState(!document.hidden)
+  const [reconnected, setReconnected] = useState(0)
+  const openBoards = useCallback(() => { setAddBoards(true); setAddOpen(true) }, [])
+  const closeAdd = useCallback(() => { setAddOpen(false); setAddBoards(false) }, [])
   const [activeGroup, setActiveGroup] = useState('all')
   const [groupsOpen, setGroupsOpen] = useState(false)
   const [alertFor, setAlertFor] = useState<string>()
@@ -72,6 +83,7 @@ export default function App() {
   const [dragOverId, setDragOverId] = useState<string>()
 
   const busy = useRef(false)
+  const queued = useRef(false)
   const detailRequest = useRef<Promise<DetailData> | undefined>(undefined)
   const detailsRef = useRef(details)
   detailsRef.current = details
@@ -100,7 +112,27 @@ export default function App() {
     }
     load()
     window.marketFloat.shortcutStatus().then(result => setShortcutError(result.error)).catch(() => {})
-    return window.marketFloat.onDecoyChanged(value => { setDecoy(value); load() })
+    const visibility = () => setVisible(!document.hidden)
+    const online = () => setReconnected(v => v + 1)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('online', online)
+    const off = window.marketFloat.onDecoyChanged(value => {
+      setDecoy(value)
+      if (value) {
+        closeAdd()
+        setSettingsOpen(false)
+        setGroupsOpen(false)
+        setSectorOpen(false)
+        setHotOpen(false)
+        setAlertFor(undefined)
+      }
+      load()
+    })
+    return () => {
+      off()
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('online', online)
+    }
   }, [])
 
   const save = useCallback((input: Partial<AppState> | ((current: AppState) => Partial<AppState>)) => {
@@ -157,13 +189,19 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     const current = stateRef.current
-    const items = current.watchlist.filter(v => !v.hidden)
-    if (busy.current || !ready || current.settings.paused || !items.length) return
+    const items = [...new Map([...indices, ...current.watchlist.filter(v => !v.hidden)].map(v => [secid(v), v])).values()]
+    if (!ready || current.settings.paused) return
+    if (busy.current) { queued.current = true; return }
     busy.current = true
     try {
-      const incoming = await window.marketFloat.fetchQuotes(items)
-      setQuotes(old => ({ ...old, ...Object.fromEntries(incoming.map(v => [secid(v), mergeQuote(v, old[secid(v)])])) }))
-      if (incoming.some(v => v.price != null && v.status !== 'offline')) setLastUpdated(new Date())
+      const incoming: Quote[] = []
+      for (let i = 0; i < items.length; i += 100) {
+        incoming.push(...await window.marketFloat.fetchQuotes(items.slice(i, i + 100)))
+      }
+      if (stateRef.current.settings.paused) return
+      setQuotes(old => Object.fromEntries(incoming.map(v => [secid(v), mergeQuote(v, old[secid(v)])])))
+      const times = incoming.filter(v => v.price != null && v.status !== 'offline').map(v => Date.parse(v.updatedAt)).filter(Number.isFinite)
+      if (times.length) setLastUpdated(new Date(Math.max(...times)))
       setNetworkError(!incoming.length || incoming.every(v => v.status === 'offline'))
       checkAlerts(incoming)
     } catch {
@@ -171,13 +209,16 @@ export default function App() {
       setQuotes(old => Object.fromEntries(Object.entries(old).map(([k, v]) => [k, { ...v, status: 'delayed' }])))
     } finally {
       busy.current = false
+      if (queued.current) { queued.current = false; void refresh() }
     }
   }, [checkAlerts, ready])
 
-  const activeMarkets = useMemo(
-    () => [...new Set(state.watchlist.filter(v => !v.hidden).map(v => v.market))],
-    [state.watchlist]
-  )
+  const symbols = useMemo(() => state.watchlist.filter(v => !v.hidden).map(secid).sort().join(','), [state.watchlist])
+  useEffect(() => {
+    const ids = new Set(symbols.split(','))
+    setDetails(old => Object.fromEntries(Object.entries(old).filter(([id]) => ids.has(id))))
+  }, [symbols])
+  const activeMarkets = useMemo(() => symbols.includes('HK.') ? ['SH', 'SZ', 'HK'] as const : ['SH', 'SZ'] as const, [symbols])
   const hasEnabledAlerts = useMemo(
     () => state.settings.notifications && state.alerts.some(a => a.enabled),
     [state.settings.notifications, state.alerts]
@@ -185,20 +226,22 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || state.settings.paused) return
-    if (decoy && !hasEnabledAlerts) return
-    if (!decoy) refresh()
+    if ((decoy || !visible) && !hasEnabledAlerts) return
     const chooseDelay = () => {
       if (decoy || document.hidden) return stateRef.current.settings.idleRefreshMs
       return isTradingTime(new Date(), activeMarkets) ? stateRef.current.settings.refreshMs : 60_000
     }
     let stopped = false
-    let timer = window.setTimeout(async function tick() {
+    let timer: number
+    const tick = async () => {
       const started = Date.now()
       await refresh()
-      if (!stopped) timer = window.setTimeout(tick, Math.max(0, chooseDelay() - (Date.now() - started)))
-    }, chooseDelay())
+      if (!stopped) timer = window.setTimeout(tick, Math.max(500, chooseDelay() - (Date.now() - started)))
+    }
+    if (!decoy && visible) void tick()
+    else timer = window.setTimeout(tick, chooseDelay())
     return () => { stopped = true; clearTimeout(timer) }
-  }, [refresh, decoy, ready, state.settings.paused, state.settings.refreshMs, state.settings.idleRefreshMs, hasEnabledAlerts, activeMarkets])
+  }, [refresh, decoy, ready, state.settings.paused, state.settings.refreshMs, state.settings.idleRefreshMs, hasEnabledAlerts, activeMarkets, visible, reconnected])
 
   const expandedItem = useMemo(
     () => (expanded ? state.watchlist.find(v => secid(v) === expanded && !v.hidden) : undefined),
@@ -207,7 +250,7 @@ export default function App() {
   const expandedKey = expandedItem ? `${expandedItem.market}.${expandedItem.code}` : undefined
 
   useEffect(() => {
-    if (!expandedKey || decoy || state.settings.paused) return
+    if (!expandedKey || !visible || decoy || state.settings.paused) return
     const item = stateRef.current.watchlist.find(v => secid(v) === expandedKey && !v.hidden)
     if (!item) return
     let cancelled = false
@@ -216,16 +259,23 @@ export default function App() {
     const load = async () => {
       if (detailRequest.current) { try { await detailRequest.current } catch {} }
       if (cancelled) return
-      const history = !detailsRef.current[expandedKey]?.klines.length || Date.now() - historyLoadedAt >= 300_000
+      const history = Date.now() - historyLoadedAt >= (detailsRef.current[expandedKey]?.klines.length ? 300_000 : 30_000)
+      if (history) historyLoadedAt = Date.now()
       const request = window.marketFloat.fetchDetail(item, history ? 'full' : 'live', stateRef.current.settings.largeOrderThreshold)
       detailRequest.current = request
       try {
         const loaded = await request
         if (!cancelled) {
-          setDetails(old => ({ ...old, [expandedKey]: mergeDetail(loaded, old[expandedKey]) }))
+          setDetailFailure(!loaded.trades.length && !loaded.intraday.length && !loaded.book ? expandedKey : undefined)
+          setDetails(old => {
+            const next = { ...old, [expandedKey]: mergeDetail(loaded, old[expandedKey]) }
+            // Only the open tape renders the latest 40 prints. Preserve the computed flow metrics for sorting.
+            if (next[expandedKey].trades.length > 40) next[expandedKey].trades = next[expandedKey].trades.slice(-40)
+            return next
+          })
           if (history && loaded.klines.length) historyLoadedAt = Date.now()
         }
-      } catch { /* keep the previous valid chart; the next scheduled load retries */ }
+      } catch { if (!cancelled) setDetailFailure(expandedKey) }
       finally { if (detailRequest.current === request) detailRequest.current = undefined }
       if (!cancelled) {
         const trading = isTradingTime(new Date(), [item.market])
@@ -234,14 +284,14 @@ export default function App() {
     }
     load()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [expandedKey, decoy, state.settings.paused, state.settings.largeOrderThreshold, state.settings.idleRefreshMs])
+  }, [expandedKey, visible, reconnected, decoy, state.settings.paused, state.settings.largeOrderThreshold, state.settings.idleRefreshMs])
 
   const loadHotRanks = useCallback((force = false) => {
     if (!force && Date.now() - hotLoadedAt.current < 30_000) return
     setHotLoading(true)
     window.marketFloat.fetchHotRank()
       .then(items => { setHotRanks(items); hotLoadedAt.current = Date.now() })
-      .catch(() => { if (!hotLoadedAt.current) setHotRanks([]) })
+      .catch(() => { hotLoadedAt.current = 0; setHotRanks([]) })
       .finally(() => setHotLoading(false))
   }, [])
 
@@ -250,7 +300,7 @@ export default function App() {
     setSectorLoading(true)
     window.marketFloat.fetchSectorRank()
       .then(items => { setSectorRanks(items); sectorLoadedAt.current = Date.now() })
-      .catch(() => { if (!sectorLoadedAt.current) setSectorRanks([]) })
+      .catch(() => { sectorLoadedAt.current = 0; setSectorRanks([]) })
       .finally(() => setSectorLoading(false))
   }, [])
 
@@ -265,11 +315,12 @@ export default function App() {
 
   const updateSettings = useCallback(async (settings: AppState['settings']) => {
     try {
+      const previous = stateRef.current.settings
       if (!await save({ settings })) return
-      await window.marketFloat.setWindowOpacity(settings.opacity)
-      await window.marketFloat.setWindowLocked(settings.locked)
-      await window.marketFloat.setAutoHideEdge(settings.autoHideEdge)
-      await window.marketFloat.setLaunchAtLogin(settings.launchAtLogin)
+      if (previous.opacity !== settings.opacity) await window.marketFloat.setWindowOpacity(settings.opacity)
+      if (previous.locked !== settings.locked) await window.marketFloat.setWindowLocked(settings.locked)
+      if (previous.autoHideEdge !== settings.autoHideEdge) await window.marketFloat.setAutoHideEdge(settings.autoHideEdge)
+      if (previous.launchAtLogin !== settings.launchAtLogin) await window.marketFloat.setLaunchAtLogin(settings.launchAtLogin)
     } catch {
       setSaveError('设置保存或应用失败，请重试')
     }
@@ -308,6 +359,25 @@ export default function App() {
       return '导入配置失败'
     }
   }, [])
+
+  const removeBoard = useCallback((code: string) => {
+    void save(current => ({ boards: current.boards.filter(item => item.code !== code) }))
+  }, [save])
+
+  const addMember = useCallback((item: WatchItem, position: boolean) => {
+    void save(current => ({ watchlist: addWatch(current.watchlist, item,
+      current.watchGroups.some(group => group.id === activeGroup) ? activeGroup : undefined) }))
+    if (position) {
+      setActiveGroup('all')
+      setExpanded(secid(item))
+      setFocused(secid(item))
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement>(`[data-stock-id="${secid(item)}"] .position-form input`)
+        input?.focus()
+        input?.scrollIntoView({ block: 'center' })
+      })
+    }
+  }, [activeGroup, save])
 
   const handleMoveGroup = useCallback((id: string, groupId: string | undefined) => {
     void save(current => moveStockToGroup(current, id, groupId))
@@ -365,7 +435,7 @@ export default function App() {
     }
     return [...list].sort((a, b) => {
       if (state.settings.positionsFirst && position(a) !== position(b)) return position(a) ? -1 : 1
-      return state.settings.watchSortMode === 'manual' ? list.indexOf(a) - list.indexOf(b) : sortValue(b) - sortValue(a)
+      return state.settings.watchSortMode === 'manual' ? 0 : sortValue(b) - sortValue(a)
     })
   }, [state.watchlist, state.settings, quotes, details, activeGroup])
 
@@ -386,7 +456,7 @@ export default function App() {
       if (event.key !== 'Escape') return
       event.preventDefault()
       if (alertFor) setAlertFor(undefined)
-      else if (addOpen) setAddOpen(false)
+      else if (addOpen) closeAdd()
       else if (hotOpen) setHotOpen(false)
       else if (sectorOpen) setSectorOpen(false)
       else if (groupsOpen) setGroupsOpen(false)
@@ -399,8 +469,12 @@ export default function App() {
   useEffect(() => {
     if (decoy || settingsOpen || groupsOpen || addOpen || hotOpen || sectorOpen || alertFor) return
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input,textarea,select,button,[contenteditable="true"]')) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (event.isComposing || target?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (event.ctrlKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setAddOpen(true); return }
+      if (event.key === 'F5') { event.preventDefault(); setReconnected(n => n + 1); return }
+      if (target?.closest('button') && !target.closest('.stock-main')) return
+      if (event.key === 'Enter' && target?.closest('.stock-main')) return
       if (event.key === 'Escape') { setExpanded(undefined); setFocused(undefined); return }
       if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key) || !visibleItems.length) return
       event.preventDefault()
@@ -416,13 +490,18 @@ export default function App() {
       const id = secid(visibleItems[index])
       setFocused(id)
       setExpanded(id)
-      window.setTimeout(() => document.querySelector(`[data-stock-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0)
+      requestAnimationFrame(() => {
+        const button = document.querySelector<HTMLButtonElement>(`[data-stock-id="${id}"] .stock-main`)
+        button?.focus({ preventScroll: true })
+        button?.scrollIntoView({ block: 'nearest' })
+      })
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [decoy, settingsOpen, groupsOpen, addOpen, hotOpen, sectorOpen, alertFor, visibleItems, focused, expanded])
 
-  const backupData = Object.values(quotes).some(v => v.status === 'delayed')
+  const endDrag = useCallback(() => { setDraggedId(undefined); setDragOverId(undefined) }, [])
+  const backupData = Object.values(quotes).some(v => v.status !== 'live')
   const status = state.settings.paused
     ? '已暂停'
     : networkError
@@ -476,6 +555,8 @@ export default function App() {
   return (
     <div className={`app-shell ${state.settings.compactMode ? 'compact' : ''}`} data-theme={state.settings.theme} data-colors={state.settings.colorMode}>
       <TitleBar
+        pinned={pinned}
+        onPin={() => window.marketFloat.setPinned(!pinned).then(() => setPinned(!pinned)).catch(() => setSaveError('置顶切换失败'))}
         locked={state.settings.locked}
         status={status}
         onDecoy={() => void window.marketFloat.setDecoy(true)}
@@ -492,54 +573,61 @@ export default function App() {
           <button title="热门板块 TOP 10" onClick={() => setSectorOpen(true)}><LayoutGrid size={15} /></button>
           <button title="热度榜 TOP 10" onClick={() => setHotOpen(true)}><Flame size={15} /></button>
           <button className={state.settings.paused ? 'active' : ''} title={state.settings.paused ? '继续刷新' : '暂停刷新'} onClick={() => updateSettings({ ...state.settings, paused: !state.settings.paused })}>{state.settings.paused ? <Play size={15} /> : <Pause size={15} />}</button>
-          <button className="add" onClick={() => setAddOpen(true)}><Plus size={15} /><span>添加</span></button>
+          <button className="add" title="添加 (Ctrl+K)" onClick={() => setAddOpen(true)}><Plus size={15} /><span>添加</span></button>
         </div>
       </div>
-      <GroupBar groups={state.watchGroups} items={state.watchlist} active={activeGroup} onSelect={setActiveGroup} onManage={() => setGroupsOpen(true)} />
-      {portfolioSummary && <PortfolioSummaryBar summary={portfolioSummary} settings={state.settings} />}
-      {!!visibleItems.length && (
-        <div className="scan-summary">
-          <span><Activity size={12} />快捷排序{canDragSort ? ' · 可拖拽' : ''}</span>
-          <select title="自选排序" value={state.settings.watchSortMode} onChange={e => updateSettings({ ...state.settings, watchSortMode: e.target.value as AppState['settings']['watchSortMode'] })}>
-            <option value="manual">自选顺序</option>
-            <option value="change">涨幅</option>
-            <option value="mainFlow">主力净流入</option>
-            <option value="flow5m">5分钟资金</option>
-            <option value="flow10m">10分钟资金</option>
-            <option value="volumeRatio">量比</option>
-            <option value="profit">持仓盈亏</option>
-          </select>
-        </div>
-      )}
-      <div className="column-head"><span>标的 / 资金动向</span><span>最新 / 涨跌</span></div>
+      <Indices quotes={quotes}/>
+      <Boards revision={reconnected} state={state} visible={visible} onRemove={removeBoard} onAdd={addMember} onSearch={openBoards}/>
+      <div className="list-controls">
+        <GroupBar groups={state.watchGroups} items={state.watchlist} active={activeGroup} onSelect={setActiveGroup} onManage={() => setGroupsOpen(true)} />
+        {portfolioSummary && <PortfolioSummaryBar summary={portfolioSummary} settings={state.settings} />}
+        {!!visibleItems.length && (
+          <div className="scan-summary">
+            <span><Activity size={12} />快捷排序{canDragSort ? ' · 可拖拽' : ''}</span>
+            <select title="自选排序" value={state.settings.watchSortMode} onChange={e => updateSettings({ ...state.settings, watchSortMode: e.target.value as AppState['settings']['watchSortMode'] })}>
+              <option value="manual">自选顺序</option>
+              <option value="change">涨幅</option>
+              <option value="mainFlow">主力净流入</option>
+              <option value="flow5m">5分钟资金</option>
+              <option value="flow10m">10分钟资金</option>
+              <option value="volumeRatio">量比</option>
+              <option value="profit">持仓盈亏</option>
+            </select>
+          </div>
+        )}
+        <div className="column-head"><span>标的 / 资金动向</span><span>最新 / 涨跌</span></div>
+      </div>
       <section className="watchlist">
-        {visibleItems.map(item => {
-          const id = secid(item)
-          return (
-            <StockCard
-              key={id}
-              item={item}
-              quote={quotes[id]}
-              detail={details[id]}
-              open={expanded === id}
-              focused={focused === id}
-              draggable={canDragSort}
-              dragOver={dragOverId === id && draggedId !== id}
-              settings={state.settings}
-              watchGroups={state.watchGroups}
-              onToggle={toggleDetail}
-              onMoveGroup={handleMoveGroup}
-              onSavePosition={handleSavePosition}
-              onOpenAlert={setAlertFor}
-              onHide={handleHide}
-              onDelete={handleDelete}
-              onDragStart={setDraggedId}
-              onDragOver={setDragOverId}
-              onDrop={handleDropReorder}
-              onDragEnd={() => { setDraggedId(undefined); setDragOverId(undefined) }}
-            />
-          )
-        })}
+        <Suspense fallback={<div className="empty">加载自选…</div>}>
+          {visibleItems.map(item => {
+            const id = secid(item)
+            return (
+              <StockCard
+                key={id}
+                item={item}
+                quote={quotes[id]}
+                detail={details[id]}
+                failed={detailFailure === id}
+                open={expanded === id}
+                focused={focused === id}
+                draggable={canDragSort}
+                dragOver={dragOverId === id && draggedId !== id}
+                settings={state.settings}
+                watchGroups={state.watchGroups}
+                onToggle={toggleDetail}
+                onMoveGroup={handleMoveGroup}
+                onSavePosition={handleSavePosition}
+                onOpenAlert={setAlertFor}
+                onHide={handleHide}
+                onDelete={handleDelete}
+                onDragStart={setDraggedId}
+                onDragOver={setDragOverId}
+                onDrop={handleDropReorder}
+                onDragEnd={endDrag}
+              />
+            )
+          })}
+        </Suspense>
         {!visibleItems.length && (
           <div className="empty">
             <Eye size={26} />
@@ -568,9 +656,10 @@ export default function App() {
       {addOpen && (
         <AddStock
           state={state}
+          initialBoards={addBoards}
           targetGroupId={state.watchGroups.some(group => group.id === activeGroup) ? activeGroup : undefined}
           onSave={save}
-          onClose={() => setAddOpen(false)}
+          onClose={closeAdd}
         />
       )}
       {hotOpen && <HotRankPanel items={hotRanks} loading={hotLoading} state={state} onRefresh={() => loadHotRanks(true)} onSave={save} onClose={() => setHotOpen(false)} />}

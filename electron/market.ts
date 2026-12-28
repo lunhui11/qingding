@@ -43,7 +43,7 @@ export function toSecid(item: Pick<WatchItem, 'market' | 'code'>): string {
 export function marketFromId(id: number, code: string): Market { return id === 116 ? 'HK' : id === 1 ? 'SH' : code.startsWith('6') || code.startsWith('9') ? 'SH' : 'SZ' }
 const scaled = (value: unknown, divisor = 100): number | null => typeof value === 'number' && Number.isFinite(value) ? value / divisor : null
 
-async function getJson(url: string, timeout = 8000, init: RequestInit = {}): Promise<any> {
+export async function getJson(url: string, timeout = 8000, init: RequestInit = {}): Promise<any> {
   const bytes = await fetchWithRoutes(url, { headers, ...init }, timeout)
   return JSON.parse(new TextDecoder().decode(bytes))
 }
@@ -77,7 +77,7 @@ export function parseTencentQuotes(text: string, items: WatchItem[]): Quote[] {
 
 async function fetchBackupQuotes(items: WatchItem[]): Promise<Quote[]> {
   const symbols = items.map(item => `${item.market === 'HK' ? 'hk' : item.market.toLowerCase()}${item.code}`).join(',')
-  const bytes = await fetchWithRoutes(`https://qt.gtimg.cn/q=${symbols}`, { headers: { Referer: 'https://gu.qq.com/', 'User-Agent': headers['User-Agent'] } }, 10000)
+  const bytes = await fetchWithRoutes(`https://qt.gtimg.cn/q=${symbols}`, { headers: { Referer: 'https://gu.qq.com/', 'User-Agent': headers['User-Agent'] } }, 3500)
   return parseTencentQuotes(new TextDecoder('gbk').decode(bytes), items)
 }
 
@@ -86,7 +86,7 @@ export async function fetchQuotes(items: WatchItem[]): Promise<Quote[]> {
   const secids = items.map(toSecid).join(',')
   const url = `https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=${fields}&secids=${encodeURIComponent(secids)}`
   let json: any
-  try { json = await getJson(url) } catch { return fetchBackupQuotes(items) }
+  try { json = await getJson(url, 3000) } catch { return fetchBackupQuotes(items) }
   const rows = objectRows(json?.data?.diff)
   if (!rows.length) return fetchBackupQuotes(items)
   const now = new Date().toISOString()
@@ -98,9 +98,10 @@ export async function fetchQuotes(items: WatchItem[]): Promise<Quote[]> {
     const floatShares = price && circulatingMarketCap ? circulatingMarketCap / price : null
     const actualTurnoverRate = item.market !== 'HK' && volume != null && floatShares ? volume * 100 / floatShares * 100 : scaled(row.f8, 1)
     const hasFunds = item.market !== 'HK' || [row.f62, row.f66, row.f72].every(value => typeof value === 'number' && Number.isFinite(value))
-    const timestamp = quoteTimestamp(row.f124, now)
+    const sourceTime = quoteTimestamp(row.f124, '')
+    const timestamp = sourceTime || now
     // ulist/clist f20 is market capitalization, not ask volume. Book data is loaded separately.
-    return { market: item.market, code: item.code, name: typeof row.f14 === 'string' ? row.f14 : item.name, price, previousClose: scaled(row.f18, 1), change: scaled(row.f4, 1), changePercent: scaled(row.f3, 1), mainNetInflow: hasFunds ? scaled(row.f62, 1) : null, mainNetRatio: hasFunds ? scaled(row.f184, 1) : null, superLargeNet: hasFunds ? scaled(row.f66, 1) : null, largeNet: hasFunds ? scaled(row.f72, 1) : null, amount: scaled(row.f6, 1), volumeRatio: scaled(row.f10, 1), actualTurnoverRate, bid1Price: null, bid1Volume: null, ask1Price: null, ask1Volume: null, updatedAt: timestamp, status: price == null || Date.now() - Date.parse(timestamp) > 120000 ? 'delayed' as const : 'live' as const }
+    return { market: item.market, code: item.code, name: typeof row.f14 === 'string' ? row.f14 : item.name, price, previousClose: scaled(row.f18, 1), change: scaled(row.f4, 1), changePercent: scaled(row.f3, 1), mainNetInflow: hasFunds ? scaled(row.f62, 1) : null, mainNetRatio: hasFunds ? scaled(row.f184, 1) : null, superLargeNet: hasFunds ? scaled(row.f66, 1) : null, largeNet: hasFunds ? scaled(row.f72, 1) : null, amount: scaled(row.f6, 1), volumeRatio: scaled(row.f10, 1), actualTurnoverRate, bid1Price: null, bid1Volume: null, ask1Price: null, ask1Volume: null, updatedAt: timestamp, status: price == null ? 'offline' as const : !sourceTime || Math.abs(Date.now() - Date.parse(timestamp)) > 120000 ? 'delayed' as const : 'live' as const }
   })
   const missing = items.filter((_, index) => quotes[index].price == null)
   if (missing.length) {
@@ -264,7 +265,7 @@ async function fetchPopularityRows(pageSize: number): Promise<any[]> {
 
 export async function fetchSectorRank(): Promise<SectorRankItem[]> {
   const load = async (kind: SectorRankItem['kind'], filter: string) => {
-    const url = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=10&po=1&np=1&fltt=2&invt=2&fid=f62&fs=${encodeURIComponent(filter)}&fields=f12,f14,f3,f62,f184`
+    const url = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=10&po=1&np=1&fltt=2&invt=2&fid=f62&fs=${filter}&fields=f12,f14,f3,f62,f184`
     const json = await getJson(url); const rows = objectRows(json?.data?.diff)
     return rows.map(row => ({ code: String(row.f12 ?? ''), name: String(row.f14 ?? ''), kind, changePercent: scaled(row.f3, 1), mainNetInflow: scaled(row.f62, 1), mainNetRatio: scaled(row.f184, 1) }))
   }

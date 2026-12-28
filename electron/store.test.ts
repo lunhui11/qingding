@@ -60,3 +60,17 @@ describe('watchlist group migration and persistence', () => {
     expect(next.watchlist[0]).toMatchObject({ groupId: undefined, hidden: true, costPrice: 10 })
   })
 })
+
+it('migrates, validates, saves and removes official board identities without quote data', async () => {
+  const board = { kind: 'concept' as const, code: 'BK0477', name: '酿酒概念' }
+  expect(store.normalizeState({}).boards).toEqual([])
+  expect(store.normalizeState({ boards: [null, { ...board, code: 'custom' }, board, board] }).boards).toEqual([board])
+  const snapshot = { ...board, price: 12 }
+  store.patchState({ boards: [snapshot] })
+  vi.resetModules()
+  const fresh = await import('./store')
+  expect(fresh.getState().boards).toEqual([board])
+  fresh.patchState({ boards: [] })
+  vi.resetModules()
+  expect((await import('./store')).getState().boards).toEqual([])
+})

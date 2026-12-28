@@ -9,12 +9,13 @@ export const defaults: AppState = {
     { market: 'SH', code: '600519', name: '贵州茅台' },
     { market: 'HK', code: '00700', name: '腾讯控股' }
   ],
+  boards: [],
   watchGroups: [],
   alerts: [],
   todos: '今日待办\n\n□ 整理项目进度\n□ 跟进本周数据\n□ 准备会议材料',
   todoItems: [],
   todoLogs: [],
-  settings: { refreshMs: 1000, idleRefreshMs: 15000, opacity: 0.96, theme: 'dark', colorMode: 'cn', tickerShortcut: 'F8', notesShortcut: 'F7', hideShortcut: 'F9', notifications: true, launchAtLogin: false, locked: false, paused: false, commissionRate: 2.5, minimumCommission: 5, stampDutyRate: 0.05, compactMode: false, positionsFirst: true, watchSortMode: 'manual', largeOrderThreshold: 200000, autoHideEdge: false }
+  settings: { refreshMs: 1000, idleRefreshMs: 15000, opacity: 0.96, theme: 'dark', colorMode: 'cn', tickerShortcut: 'F8', notesShortcut: 'F7', hideShortcut: 'F9', notifications: true, launchAtLogin: false, locked: false, paused: false, commissionRate: 2.5, minimumCommission: 5, stampDutyRate: 0.05, compactMode: false, positionsFirst: true, watchSortMode: 'change', largeOrderThreshold: 200000, autoHideEdge: false }
 }
 
 let cached: AppState | undefined
@@ -54,8 +55,15 @@ export function normalizeState(input: unknown): AppState {
     if (item.market === 'HK' && item.code.length > 5) return false
     const id = `${item.market}.${item.code.padStart(item.market === 'HK' ? 5 : 6, '0')}`; if (seen.has(id)) return false; seen.add(id); return true
   }).map(item => { const next = { ...item, groupId: typeof item.groupId === 'string' && groupIds.has(item.groupId) ? item.groupId : undefined, code: item.code.padStart(item.market === 'HK' ? 5 : 6, '0'), hidden: item.hidden === true }; for (const key of ['costPrice', 'holdingLots', 'lotSize'] as const) if (next[key] != null && (!Number.isFinite(next[key]) || next[key]! < 0)) delete next[key]; return next }) : defaults.watchlist
+  const codes = new Set<string>()
+  const boards = Array.isArray(saved.boards) ? saved.boards.flatMap(item => {
+    if (!item || typeof item.code !== 'string' || !/^BK\d{4,8}$/.test(item.code) || codes.has(item.code)
+      || typeof item.name !== 'string' || !item.name.trim() || !['industry', 'concept'].includes(item.kind)) return []
+    codes.add(item.code)
+    return [{ code: item.code, name: item.name.trim().slice(0, 60), kind: item.kind }]
+  }) : []
   const bounds = saved.windowBounds
-  return { ...defaults, watchGroups, watchlist, settings,
+  return { ...defaults, boards, watchGroups, watchlist, settings,
     todos: typeof saved.todos === 'string' ? saved.todos : '',
     alerts: Array.isArray(saved.alerts) ? saved.alerts.filter(rule => rule && typeof rule.id === 'string' && typeof rule.secid === 'string' && ['priceAbove', 'priceBelow', 'changeAbove', 'changeBelow'].includes(rule.metric) && Number.isFinite(rule.threshold)).map(rule => ({ ...rule, enabled: rule.enabled === true, lastTriggered: Number.isFinite(rule.lastTriggered) ? rule.lastTriggered : undefined })) : [],
     todoItems: todos(saved.todoItems),

@@ -1,0 +1,59 @@
+.drag-region.locked { -webkit-app-region: no-drag; cursor: default }
+.drag-region { min-width: 0; gap: 5px; padding-left: 10px; white-space: nowrap }
+.status-text { color: var(--muted); overflow: hidden; text-overflow: ellipsis }
+.window-actions button { width: 30px }
+.window-actions button[aria-pressed=true] { color: var(--accent) }
+.app-shell[data-theme=light] { --accent: #187265 }
+.list-controls { flex: 0 1 auto; overflow: auto; scrollbar-width: thin }
+.watchlist { min-height: 23vh }
+.scan-summary, .scan-summary select { font-size: 11px; color: var(--muted) }
+.scan-summary { padding: 2px 6px }
+.column-head { font-size: 10px; color: var(--muted) }
+.quote-warning, .retry { color: #eba650; font-size: 10px }
+[data-theme=light] :is(.quote-warning,.retry) { color: #995207 }
+.quick-profit { font-size: 10px; white-space: normal; max-width: 54%; overflow-wrap: anywhere }
+.app-shell.compact .stock-card:not(.expanded) .compact-metrics { font-size: 10px; margin-left: 0; flex-wrap: wrap; color: var(--muted) }
+.compact-metrics b { font-size: inherit }
+.indices, .boards { flex: none; margin: 0 10px 5px; font-size: 11px; font-variant-numeric: tabular-nums }
+.indices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px }
+.indices > span { display: flex; justify-content: space-evenly; align-items: baseline; padding: 4px 1px; border-radius: 6px; background: var(--surface) }
+.indices small { color: var(--muted) }
+.boards { border: 1px solid var(--border); border-radius: 7px; overflow: hidden }
+.boards button, .search-tabs button { border: none; background: none; padding: 4px 6px; cursor: pointer; font-size: 11px }
+.boards button:hover, .search-tabs [aria-pressed=true] { background: var(--surface); color: var(--accent) }
+.boards header, .board-row, .board-toggle > span, .board-toggle > small, .search-tabs { display: flex; align-items: center; justify-content: space-between; gap: 4px }
+.boards header { background: var(--surface); padding: 0 3px }
+.boards header button { display: flex; align-items: center; gap: 3px; font-weight: 600 }
+.boards header button:last-child, .member button { color: var(--accent) }
+.board-scroll { max-height: 28vh; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain }
+.board-row { position: sticky; top: 0; z-index: 1; background: var(--surface-elevated); border-top: 1px solid var(--border) }
+.boards .board-toggle { flex: 1; text-align: left; min-width: 0; padding: 4px 0 5px 8px; font-size: 12px }
+.board-toggle > span > b, .board-toggle small span:first-child, .member span:first-child b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.board-toggle > span > span, .board-toggle small span:last-child { flex: none }
+.boards small { font-size: 10px; color: var(--muted); line-height: 1.5 }
+.board-toggle > small { margin-top: 2px; white-space: nowrap }
+.boards .retry { display: flex; gap: 3px; align-items: center }
+.board-members { padding: 3px 7px }
+.member { display: grid; grid-template-columns: 1fr 1.15fr auto auto; align-items: center; gap: 4px; padding: 3px 0; border-top: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 39px }
+.member span { min-width: 0; white-space: nowrap }
+.member small, .member span:first-child b { display: block }
+.member span:nth-child(2) { text-align: right }
+.member button { border: 1px solid var(--border); border-radius: 4px; padding: 4px }
+.member button:disabled, .board-result:disabled { color: var(--muted); cursor: default }
+.search-tabs { justify-content: start; margin: 0 0 7px }
+.search-tabs button { font-size: 12px; border-radius: 5px; border: 1px solid var(--border) }
+.board-results { max-height: 48vh; overflow-y: auto; scrollbar-width: thin }
+.board-results > button { grid-template-columns: 40px 1fr auto 40px; font-size: 12px; content-visibility: auto }
+.board-results > .retry, .results > .retry { display: block; text-align: center }
+@media (max-height: 510px) {
+  .titlebar { height: 34px }
+  .toolbar.compact-toolbar { padding-block: 4px }
+  .app-footer { height: 20px }
+  .column-head { display: none }
+  .portfolio-summary { padding: 3px 6px; gap: 2px }
+  .watch-groups, .portfolio-summary { margin-bottom: 4px }
+  .scan-summary { margin-bottom: 2px }
+  .board-scroll { max-height: 25vh }
+  .stock-card:not(.expanded) .stock-main { padding-block: 5px; min-height: 54px }
+}
+.app-shell[data-theme=light] { --panel: #fff; --line: #d7e0e4 }

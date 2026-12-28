@@ -1,3 +1,4 @@
+import { boardDirectory, boardQuotes, boardMembers } from './boards'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, Tray } from 'electron'
 import path from 'node:path'
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
@@ -15,6 +16,7 @@ let decoy = true
 let quitting = false
 let saveBoundsTimer: NodeJS.Timeout | undefined
 let edgePollTimer: NodeJS.Timeout | undefined
+let edgeGraceUntil = 0
 let dockedEdge: 'left' | 'right' | 'top' | null = null
 let restoredBounds: Electron.Rectangle | null = null
 let shortcutError: string | undefined
@@ -84,6 +86,7 @@ function showWindow() {
   if (!win) return
   if (win.isMinimized()) win.restore()
   undockWindow()
+  edgeGraceUntil = Date.now() + 1800
   win.show()
   win.focus()
 }
@@ -124,7 +127,7 @@ function checkEdgeAutoHide() {
     if (inside) undockWindow()
     return
   }
-  if (inside) return
+  if (inside || Date.now() < edgeGraceUntil) return
 
   const SNAP = 12
   const PEEK = 6
@@ -171,6 +174,7 @@ function createWindow() {
 
 function scheduleSaveBounds() {
   if (dockedEdge) return
+  edgeGraceUntil = Date.now() + 600
   clearTimeout(saveBoundsTimer)
   saveBoundsTimer = setTimeout(() => {
     try {
@@ -206,8 +210,10 @@ function setupIpc() {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return getState()
     if (patch.settings) patch = { ...patch, settings: { ...patch.settings, ...shortcuts.values() } }
     const state = patchState(patch)
-    win?.setBackgroundColor(themeBackground(state.settings.theme))
-    buildTrayMenu()
+    if (patch.settings) {
+      win?.setBackgroundColor(themeBackground(state.settings.theme))
+      buildTrayMenu()
+    }
     return state
   })
   ipcMain.handle('market:quotes', async (_, items) => {
@@ -222,6 +228,10 @@ function setupIpc() {
     const safeThreshold = Number.isFinite(Number(threshold)) ? Number(threshold) : 200_000
     return fetchDetail(clean, safeScope, safeThreshold)
   })
+  ipcMain.handle('boards:directory', boardDirectory)
+  ipcMain.handle('boards:quotes', (_, codes) => boardQuotes(codes))
+  ipcMain.handle('boards:members', (_, code) => boardMembers(code))
+  ipcMain.handle('window:pinned', (_, pinned) => win?.setAlwaysOnTop(Boolean(pinned)))
   ipcMain.handle('market:hot-rank', () => fetchHotRank())
   ipcMain.handle('market:sector-rank', () => fetchSectorRank())
   ipcMain.handle('market:sector-stocks', (_, sector) => {
@@ -271,6 +281,7 @@ function setupIpc() {
       const raw = JSON.parse(readFileSync(filePaths[0], 'utf8'))
       const normalized = normalizeState(raw)
       const next = patchState({
+        boards: normalized.boards,
         watchGroups: normalized.watchGroups,
         watchlist: normalized.watchlist,
         alerts: normalized.alerts,

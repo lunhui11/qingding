@@ -7,18 +7,22 @@ import Candlestick from './Candlestick'
 import IntradayChart from './IntradayChart'
 import PositionCard from './PositionCard'
 
+const volumeFormat = new Intl.NumberFormat('zh-CN')
+const moneyFormat = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const dateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' })
 const exactMoney = (value: number) =>
-  `${value > 0 ? '+' : value < 0 ? '-' : ''}${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value))}`
+  `${value > 0 ? '+' : value < 0 ? '-' : ''}${moneyFormat.format(Math.abs(value))}`
 
 const dataTime = (time?: string) =>
   time && Number.isFinite(Date.parse(time))
-    ? new Date(time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    ? dateFormat.format(new Date(time))
     : '暂无'
 
 export interface StockCardProps {
   item: WatchItem
   quote?: Quote
   detail?: DetailData
+  failed: boolean
   open: boolean
   focused: boolean
   draggable: boolean
@@ -41,6 +45,7 @@ function StockCard({
   item,
   quote: q,
   detail,
+  failed,
   open,
   focused,
   draggable,
@@ -98,6 +103,8 @@ function StockCard({
               </span>
             )}
           </div>
+          {q && (q.status !== 'live' || (q.fundsUpdatedAt && q.fundsUpdatedAt !== q.updatedAt)) &&
+            <div className="quote-warning">{q.price == null ? '行情不可用' : q.status !== 'live' ? '延迟/备用 ' + dataTime(q.updatedAt) : '资金已过期 ' + dataTime(q.fundsUpdatedAt)}</div>}
           <small>{item.code}</small>
           <div className={`capital ${directionClass(q?.mainNetInflow ?? null, settings)}`}>
             <span>主力净流入</span>{fmtMoney(q?.mainNetInflow ?? null)}
@@ -126,6 +133,7 @@ function StockCard({
       </button>
       {open && (
         <div className="detail">
+          {failed && <p className="quote-warning">详情获取失败，等待重试{detail ? ' · 保留上次数据' : ''}</p>}
           <label className="stock-group-picker detail-group-picker">
             所属分组
             <select
@@ -141,12 +149,12 @@ function StockCard({
             <div className="ask-row">
               <span>卖一</span>
               <b>{fmtPrice(book?.ask1Price ?? null)}</b>
-              <em>{book?.ask1Volume == null ? '—' : `${new Intl.NumberFormat('zh-CN').format(book.ask1Volume)} ${unit}`}</em>
+              <em>{book?.ask1Volume == null ? '—' : `${volumeFormat.format(book.ask1Volume)} ${unit}`}</em>
             </div>
             <div className="bid-row">
               <span>买一</span>
               <b>{fmtPrice(book?.bid1Price ?? null)}</b>
-              <em>{book?.bid1Volume == null ? '—' : `${new Intl.NumberFormat('zh-CN').format(book.bid1Volume)} ${unit}`}</em>
+              <em>{book?.bid1Volume == null ? '—' : `${volumeFormat.format(book.bid1Volume)} ${unit}`}</em>
             </div>
           </div>
           {hasFiveLevel && (
@@ -158,7 +166,7 @@ function StockCard({
                     <div className="ask-row" key={`ask-${idx}`}>
                       <span>卖{(asks?.length ?? 0) - idx}</span>
                       <b>{fmtPrice(level.price)}</b>
-                      <em>{new Intl.NumberFormat('zh-CN').format(level.volume)} {unit}</em>
+                      <em>{volumeFormat.format(level.volume)} {unit}</em>
                     </div>
                   ))}
                 </div>
@@ -167,7 +175,7 @@ function StockCard({
                     <div className="bid-row" key={`bid-${idx}`}>
                       <span>买{idx + 1}</span>
                       <b>{fmtPrice(level.price)}</b>
-                      <em>{new Intl.NumberFormat('zh-CN').format(level.volume)} {unit}</em>
+                      <em>{volumeFormat.format(level.volume)} {unit}</em>
                     </div>
                   ))}
                 </div>
@@ -202,7 +210,7 @@ function StockCard({
             <details><summary>查看量化特征依据</summary><p>频率 {quant?.tradesPerMinute.toFixed(1) ?? '—'} 笔/分 · 间隔规律 {(quant ? quant.regularity * 100 : 0).toFixed(0)}% · 买卖交替 {(quant ? quant.alternationRatio * 100 : 0).toFixed(0)}% · 小单占比 {(quant ? quant.smallTradeRatio * 100 : 0).toFixed(0)}%</p><small>只能识别类似程序化成交的行为特征，不能确认交易者身份或资金归属。</small></details>
           </div>
           <div className="chart-block intraday-block">
-            <header><span>最近交易日分时成交</span><span>{detail?.intraday.at(-1)?.time ?? '加载中'}</span></header>
+            <header><span>最近交易日分时成交</span><span>{detail?.intraday.at(-1)?.time ?? (failed || detail ? '暂无数据' : '加载中')}</span></header>
             <IntradayChart points={detail?.intraday ?? []} previousClose={q?.previousClose ?? null} market={item.market} />
           </div>
           <div className="metric-grid">
@@ -211,7 +219,7 @@ function StockCard({
             <div><span>流通换手率（估算）</span><b>{q?.actualTurnoverRate == null ? '—' : `${q.actualTurnoverRate.toFixed(2)}%`}</b></div>
           </div>
           <details className="trade-tape">
-            <summary><span>逐笔成交详情</span><small>{detail?.trades.length ? `最近 ${Math.min(40, detail.trades.length)} 笔 · 3秒更新` : '正在加载'}</small></summary>
+            <summary><span>逐笔成交详情</span><small>{detail?.trades.length ? `最近 ${Math.min(40, detail.trades.length)} 笔` : failed || detail ? '暂无数据' : '正在加载'}</small></summary>
             <div className="trade-head"><span>时间</span><span>价格</span><span>成交量</span><span>方向</span></div>
             <div className="trade-rows">
               {detail?.trades.length
@@ -219,7 +227,7 @@ function StockCard({
                   <div key={`${trade.time}-${trade.price}-${index}`} className={trade.side === 2 ? directionClass(1, settings) : trade.side === 1 ? directionClass(-1, settings) : 'neutral'}>
                     <span>{trade.time.slice(-8)}</span>
                     <b>{fmtPrice(trade.price)}</b>
-                    <span>{new Intl.NumberFormat('zh-CN').format(trade.volume)} {unit}</span>
+                    <span>{volumeFormat.format(trade.volume)} {unit}</span>
                     <em>{trade.side === 2 ? '主动买' : trade.side === 1 ? '主动卖' : '中性盘'}</em>
                   </div>
                 ))
@@ -235,7 +243,7 @@ function StockCard({
             软件按最近逐笔成交自行计算：单笔成交额 ≥ {fmtMoney(settings.largeOrderThreshold).replace('+', '')}，主动买入为正、主动卖出为负；当前样本覆盖约 {detail?.flowCoverageMinutes.toFixed(1) ?? '—'} 分钟，以末笔成交 {detail?.tradeDate ?? ''} {detail?.trades.at(-1)?.time ?? '暂无'} 为窗口终点。仅统计已获取样本，不代表完整市场主力流量。获取时间：{dataTime(detail?.tradesUpdatedAt ?? (detail?.trades.length ? detail.updatedAt : undefined))}。
           </p>
           <div className="chart-block">
-            <header><span>30 日 K 线</span><span>{detail?.klines.at(-1)?.date ?? '加载中'}</span></header>
+            <header><span>30 日 K 线</span><span>{detail?.klines.at(-1)?.date ?? (failed || detail ? '暂无数据' : '加载中')}</span></header>
             <Candlestick points={detail?.klines ?? []} costPrice={item.costPrice} />
           </div>
           <PositionCard item={item} price={q?.price ?? null} settings={settings} onSave={position => onSavePosition(id, position)} />
